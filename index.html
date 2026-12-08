@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Standard Electric Inventory</title>
 <meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list, or upload electrical plan sheets for a device takeoff, to compare it against what is on hand. The shelf map is drawn like a two-column breaker panel.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SE Inventory">
+<meta name="theme-color" content="#16181b">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -154,6 +160,10 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 .prose p{margin:.4em 0 .8em;max-width:68ch}
 .prose li{margin-bottom:.4em;max-width:68ch}
 [hidden]{display:none!important}
+.cam{position:fixed;inset:0;z-index:70;background:#000;display:flex;flex-direction:column}
+.cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+.cam .aim{position:absolute;left:12%;right:12%;top:35%;height:22%;border:3px solid #fff;border-radius:14px;box-shadow:0 0 0 2000px rgba(0,0,0,.35);pointer-events:none}
+.cam .bar{padding:14px 16px calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;color:#fff;gap:10px}
 .thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
 .thumb{position:relative;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;aspect-ratio:3/4;padding:0}
 .thumb img{width:100%;height:100%;object-fit:contain;display:block}
@@ -219,9 +229,10 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
     <span class="note">The page reads barcodes and QR labels from the photo.</span>
     <input type="file" id="cam" accept="image/*" capture="environment">
   </label>
+  <div class="btns" id="livebox" style="margin-top:12px" hidden><button class="btn blue" id="livego" style="flex:1">Scan with live camera</button></div>
   <div class="search" style="margin-top:12px"><input id="code" placeholder="Or type the code (e.g. SE1012 or T-003)" autocomplete="off" autocapitalize="characters"><button class="btn" id="codego">Find</button></div>
   <div id="scanres"></div>
-  <p class="note">Live camera scanning (point and it beeps) needs the full app outside this preview. Here, the iPhone camera takes a still photo instead. To try it, open any item and scan its QR label from another screen. Tools with an NFC tag skip this screen: tap the phone to the tag.</p>
+  <p class="note" id="livenote">Live camera scanning (point and it reads) works in the standalone app. Here, the iPhone camera takes a still photo instead. To try it, open any item and scan its QR label from another screen. Tools with an NFC tag skip this screen: tap the phone to the tag.</p>
 </section>
 
 <section class="view" id="v-reorder">
@@ -292,6 +303,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 
 <div class="sheet" id="sheet"><div class="bk" data-act="close"></div><div class="pn" id="pn" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="cam" id="cam2" hidden><video id="vid" playsinline muted></video><div class="aim"></div><div class="bar"><span>Point at a barcode or QR label</span><button class="btn alt" id="camstop">Cancel</button></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" async></script>
 <script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" async></script>
@@ -306,7 +318,8 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 const KEY='se-inventory-v1';
 const APP_URL='https://claude.ai/artifact/3vCCpyVqPDmadbYUTNznEv';
 const TRACKERS=['','AirTag','ONE-KEY','Tile'];
-const tagLink=it=>APP_URL+'#item-'+it.id;
+let standalone=false,sb=null;
+const tagLink=it=>(standalone?location.origin+'/':APP_URL)+'#item-'+it.id;
 const SHELVES=[...Array(10)].map((_,i)=>'A'+(i+1)).concat([...Array(10)].map((_,i)=>'B'+(i+1)));
 const OTHER=['Wire cage','Conduit rack','Tool crib','Truck 1','Truck 2','Truck 3','Job site'];
 const SHELFNAME={A1:'Wire nuts, connectors',A2:'Screws, bolts',A3:'Anchors, ties',A4:'EMT fittings',A5:'Straps, hangers',A6:'Tape, lube',A7:'Panels',A8:'Low voltage',A9:'Smoke, CO',A10:'Raceway',B1:'4" boxes, rings',B2:'Device boxes',B3:'Receptacles',B4:'Switches, plates',B5:'QO breakers',B6:'Homeline breakers',B7:'Downlights',B8:'Fixtures',B9:'Weatherproof',B10:'Specialty'};
@@ -660,16 +673,19 @@ async function countPlan(){
   const imgs=planImgs.filter(p=>p.on);
   if(!imgs.length){toast('Add the plan sheets first');return}
   if(!sample){$('planmsg').textContent='Reading a blueprint needs Claude, which is only available when this app is opened in Claude. You can still type the counts below.';return}
-  if(imgs.length>8){toast('Using the first 8 selected sheets. Run the rest separately.')}
-  const use=imgs.slice(0,8);
-  $('plango').disabled=true;$('planmsg').textContent='Claude is reading '+use.length+' sheet'+(use.length>1?'s':'')+'. This can take a minute…';
+  $('plango').disabled=true;
   const keys=DEV.flatMap(g=>g[1]).map(([k,l])=>k+' = '+l).join('\n');
+  const rooms=[],notes=[],sh=[],conf=[];counts={};let failed=0;
   try{
-    const r=await sample.json('You are an experienced electrical estimator doing a device takeoff for an electrical contractor. The images are sheets from a building plan set. Use the electrical sheets (power, lighting, panel schedules); ignore pages that are not electrical. Count each device symbol, using the plan legend when there is one. Do not double count a device that appears on two sheets. Read the panel schedule for breakers; if there is no panel schedule, leave breaker counts at 0.\nCount these keys:\n'+keys+'\nReturn only JSON: {"sheets":["sheet number and title you used"],"counts":{"key":number},"rooms":[{"room":"name","summary":"short list, e.g. 4 rec15, 1 gfci, 2 can6"}],"notes":["anything unclear or assumed, short"],"confidence":"high"|"medium"|"low"}',{images:use.map(p=>p.blob),modelTier:'complex'});
-    counts={};for(const k of DEVKEYS){const v=Number(r?.counts?.[k]);if(v>0)counts[k]=Math.round(v)}
-    renderDev();
-    $('planmsg').textContent='Claude counted '+Object.values(counts).reduce((a,b)=>a+b,0)+' devices and breakers'+(r?.confidence?' ('+r.confidence+' confidence)':'')+'. Check the counts below before ordering.';
-    const rooms=Array.isArray(r?.rooms)?r.rooms:[],notes=Array.isArray(r?.notes)?r.notes:[],sh=Array.isArray(r?.sheets)?r.sheets:[];
+    for(let i=0;i<imgs.length;i++){
+      $('planmsg').textContent='Claude is reading sheet '+(i+1)+' of '+imgs.length+'. Each takes up to a minute…';
+      let r;try{r=await sample.json('You are an experienced electrical estimator doing a device takeoff for an electrical contractor. The image is one sheet ('+imgs[i].name+') from a building plan set. If it is not an electrical sheet (power, lighting, or panel schedule), return all counts as 0 and say so in notes. Count each device symbol on this sheet, using the legend when there is one. Read the panel schedule for breakers if this sheet has one; otherwise leave breaker counts at 0.\nCount these keys:\n'+keys+'\nReturn only JSON: {"sheet":"sheet number and title","counts":{"key":number},"rooms":[{"room":"name","summary":"short list, e.g. 4 rec15, 1 gfci, 2 can6"}],"notes":["anything unclear or assumed, short"],"confidence":"high"|"medium"|"low"}',{images:[imgs[i].blob],modelTier:'complex'})}catch(e){failed++;if(e?.code==='not_granted'||e?.code==='http_401')throw e;continue}
+      for(const k of DEVKEYS){const v=Number(r?.counts?.[k]);if(v>0)counts[k]=(counts[k]||0)+Math.round(v)}
+      if(Array.isArray(r?.rooms))rooms.push(...r.rooms);if(Array.isArray(r?.notes))notes.push(...r.notes.map(n=>imgs[i].name+': '+n));if(r?.sheet)sh.push(r.sheet);if(r?.confidence)conf.push(r.confidence);
+      renderDev();
+    }
+    const r={confidence:conf.includes('low')?'low':conf.includes('medium')?'medium':conf[0]};
+    $('planmsg').textContent='Claude counted '+Object.values(counts).reduce((a,b)=>a+b,0)+' devices and breakers'+(r.confidence?' (lowest confidence: '+r.confidence+')':'')+(failed?'. '+failed+' sheet'+(failed>1?'s':'')+' could not be read':'')+'. Check the counts below before ordering.';
     $('planrooms').innerHTML=(rooms.length||notes.length)?'<details open><summary>What Claude saw</summary>'+(sh.length?'<p class="note">Sheets used: '+sh.map(esc).join(', ')+'</p>':'')+'<div class="hist">'+rooms.map(x=>'<div><span><b>'+esc(x.room)+'</b></span><span>'+esc(x.summary)+'</span></div>').join('')+'</div>'+(notes.length?'<ul class="note">'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'')+'</details>':'';
   }catch(e){$('planmsg').textContent='Claude could not read the sheets ('+(e?.message||e?.code||'error')+'). Try fewer or clearer sheets.'}
   $('plango').disabled=false;
@@ -706,13 +722,87 @@ $('plango').onclick=countPlan;$('buildlist').onclick=buildFromCounts;
 document.addEventListener('input',e=>{const k=e.target.dataset?.dev;if(k){counts[k]=parseFloat(e.target.value)||0;e.target.parentNode.classList.toggle('has',counts[k]>0)}});
 renderDev();
 
+
+/* ---------- Standalone app (own web address): Supabase database + Claude through /api/claude ---------- */
+const TABLES=['items','people','log','meta'];
+const sbq=pr=>pr.then(({error})=>{if(error)throw error});
+const SBDB={collection:c=>({doc:id=>({set:o=>sbq(sb.from(c).upsert({id,data:o,updated_at:new Date().toISOString()})),delete:()=>sbq(sb.from(c).delete().eq('id',id))})}),doc:p=>{const [c,id]=p.split('/');return SBDB.collection(c).doc(id)}};
+async function bootStandalone(){
+  let cfg;try{const r=await fetch('/api/config');if(!r.ok)return;cfg=await r.json()}catch(e){return}
+  standalone=true;
+  if(navigator.mediaDevices?.getUserMedia){$('livebox').hidden=false;$('livenote').textContent='Point the live camera at a barcode or QR label, or take a still photo if the label is hard to read.'}
+  try{if(!window.supabase)await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js')}catch(e){toast('Could not load the database library');return}
+  sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+  if(cfg.claude)sample=makeSample();
+  $('jobeng').textContent=sample?'Claude will match the list, including messy or handwritten ones.':'';
+  const {data}=await sb.auth.getSession();
+  sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')showLogin()});
+  if(data.session)startCloud(data.session);else showLogin();
+}
+function showLogin(msg){
+  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll email you a 6-digit code.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a code</button></div><p class="note" id="lg-msg"></p>');
+  $('pn').querySelector('.x').hidden=true;$('sheet').querySelector('.bk').removeAttribute('data-act');
+  let sent=false;
+  $('lg-go').onclick=async()=>{const email=$('lg-email').value.trim().toLowerCase();if(!email)return;$('lg-go').disabled=true;
+    try{if(!sent){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});if(error)throw error;sent=true;$('lg-codebox').hidden=false;$('lg-go').textContent='Sign in';$('lg-msg').textContent='Check your email. Type the code here, or tap the link in the email.';$('lg-code').focus()}
+      else{const {data,error}=await sb.auth.verifyOtp({email,token:$('lg-code').value.trim(),type:'email'});if(error)throw error;startCloud(data.session)}}
+    catch(e){$('lg-msg').textContent='That did not work: '+(e?.message||'try again')}
+    $('lg-go').disabled=false};
+}
+async function startCloud(session){
+  const email=session?.user?.email||'';
+  const {data:ok}=await sb.rpc('is_staff');
+  if(!ok){showLogin(email+' is not on the staff list yet. Ask the office to add you.');await sb.auth.signOut({scope:'local'});return}
+  $('sheet').querySelector('.bk').setAttribute('data-act','close');closeSheet();
+  const got={};
+  for(const t of TABLES){const {data,error}=await (t==='log'?sb.from(t).select('id,data').order('updated_at',{ascending:false}).limit(300):sb.from(t).select('id,data'));if(error){toast('Could not load '+t+': '+error.message);return}got[t]=data.map(r=>r.data)}
+  if(!got.items.length){$('banner').innerHTML='<div class="banner"><b>The shared database is empty.</b> Start it with this sample inventory, then edit it to match the shop? <div class="btns" style="margin-top:8px"><button class="btn sm blue" id="seeddb">Start shared inventory</button></div></div>';return}
+  applyCloud(got);
+  const {data:st}=await sb.from('staff').select('name').eq('email',email).maybeSingle();
+  const p=st?.name&&S.people.find(x=>x.name.toLowerCase()===st.name.toLowerCase());if(p){$('who').value=p.id;try{localStorage.setItem(meKey,p.id)}catch(e){}}
+}
+function applyCloud(got){
+  shared=SBDB;S.items=got.items;if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
+  const locs=got.meta.find?.(m=>Array.isArray(m.list));if(locs)S.locs=[...locs.list];
+  renderWho();render();openDeep();
+  sb.channel('inventory').on('postgres_changes',{event:'*',schema:'public'},p=>{
+    const t=p.table;if(!TABLES.includes(t))return;
+    if(t==='meta'){if(p.new?.data?.list)S.locs=[...p.new.data.list];render();return}
+    if(p.eventType==='DELETE'){S[t]=S[t].filter(x=>x.id!==p.old.id)}else{const o=p.new.data;const i=S[t].findIndex(x=>x.id===o.id);if(i<0)S[t].unshift(o);else S[t][i]=o}
+    if(t==='log')S.log.sort((a,b)=>b.ts-a.ts);if(t==='people')renderWho();render();
+  }).subscribe();
+}
+async function seedCloud(btn){btn.disabled=true;btn.textContent='Copying…';
+  try{const now=new Date().toISOString();for(const t of ['items','people','log']){const rows=S[t].map(o=>({id:o.id,data:JSON.parse(JSON.stringify(o)),updated_at:now}));if(rows.length)await sbq(sb.from(t).upsert(rows))}
+    await SBDB.doc('meta/locs').set({list:S.locs});$('banner').innerHTML='';applyCloud({items:S.items,people:S.people,log:S.log,meta:[{list:S.locs}]});toast('Shared inventory started')}
+  catch(e){btn.disabled=false;btn.textContent='Could not write: '+(e?.message||'refused')}}
+async function jpegB64(blob){const url=await shrink(blob,2200,.85);return url.slice(url.indexOf(',')+1)}
+function makeSample(){
+  const call=async(input,opts={})=>{const {data}=await sb.auth.getSession();if(!data.session)throw {code:'http_401',message:'Sign in first'};
+    const images=await Promise.all((opts.images||[]).map(jpegB64));
+    const prompt=typeof input==='string'?input:input.map(m=>m.content).join('\n\n');
+    const r=await fetch('/api/claude',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({prompt,images,effort:opts.modelTier==='complex'?'high':'medium'})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw {code:'http_'+r.status,message:j.error||'Claude request failed'};return {text:j.text||'',truncated:!!j.truncated}};
+  call.json=async(input,opts)=>{const {text}=await call(input,opts);const m=text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);return JSON.parse(m?m[0]:text)};
+  return call;
+}
+let reader=null;
+async function liveScan(){
+  if(!window.ZXing){toast('The barcode reader is still loading. Try again in a moment.');return}
+  $('cam2').hidden=false;reader=new ZXing.BrowserMultiFormatReader();
+  try{await reader.decodeFromConstraints({video:{facingMode:'environment'}},$('vid'),(res)=>{if(res){stopScan();location.hash='scan';scanResult(res.getText())}})}
+  catch(e){stopScan();toast('Camera not available: '+(e?.message||'permission denied'))}
+}
+function stopScan(){try{reader&&reader.reset()}catch(e){}reader=null;$('cam2').hidden=true}
+$('livego').onclick=liveScan;$('camstop').onclick=stopScan;
+
 /* ---------- Setup ---------- */
 function renderSetup(){
   $('setupout').innerHTML='<h2 class="sect">Labels and tags</h2><div class="prose"><ul><li><b>Shelves and materials:</b> printed QR labels (use the code on each item, such as SE1012). Scan them from the Scan tab.</li><li><b>Tools:</b> an on-metal NFC sticker holding the tool\'s link. Tap the phone to the tool and its page opens, ready to check out or in. Any iPhone from the XS on reads these with no app.</li><li><b>Costly tools that go missing:</b> add a Bluetooth tracker (AirTag, or ONE-KEY on Milwaukee tools) for a live location. This app records the last check-in or check-out, not where a tool is now.</li></ul></div><p class="note">'+S.items.filter(x=>x.kind==='tool'&&!x.nfc).length+' tools still need an NFC tag.</p><div class="btns"><button class="btn alt" id="copytags">Copy all tool tag links</button></div>'
   +'<h2 class="sect">People</h2><div class="chips" style="flex-wrap:wrap">'+S.people.map(p=>'<span class="chip">'+esc(p.name)+' <button style="border:0;background:none;font-size:18px" data-delp="'+esc(p.id)+'" aria-label="Remove">×</button></span>').join('')+'</div><div class="search"><input id="newp" placeholder="Add a person"><button class="btn" id="addp">Add</button></div>'
   +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!SHELVES.includes(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
   +'<h2 class="sect">Recent activity</h2><div class="hist">'+S.log.slice(0,25).map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+esc(l.act)+' '+(l.act==='out'||l.act==='in'?'':fmtQ(l.qty)+' ')+esc(l.item)+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join('')+'</div>'
-  +'<h2 class="sect">Data</h2><p class="note">'+(shared?'This copy is using the shared database: everyone with access sees the same stock, live.':'Everything is saved in this browser only. Other phones will not see these changes yet.')+'</p><div class="btns"><button class="btn alt" id="copyjson">Copy all data (JSON)</button>'+(shared?'':'<button class="btn alt" id="reset">Reset to sample data</button>')+'</div>'
+  +'<h2 class="sect">Data</h2><p class="note">'+(shared?'This copy is using the shared database: everyone signed in sees the same stock, live.':'Everything is saved in this browser only. Other phones will not see these changes yet.')+'</p><div class="btns"><button class="btn alt" id="copyjson">Copy all data (JSON)</button>'+(shared?'':'<button class="btn alt" id="reset">Reset to sample data</button>')+(standalone&&sb?'<button class="btn alt" id="signout">Sign out</button>':'')+'</div>'
   +'<h2 class="sect">Where this goes next</h2><div class="prose"><p>This prototype keeps every change in one small storage layer (items, people, locations and an activity log), so it can move to a real database without redesigning the screens.</p><ul><li><b>Recommended:</b> Supabase (hosted Postgres) with a login for each of the ~10 staff, photo storage, and live updates so every phone sees the same counts. The free tier likely covers a shop this size; the paid tier is about $25 a month.</li><li>Host the app as a web app people add to their iPhone home screen. Outside this preview it can use the live camera for point-and-scan barcode reading.</li><li>Add tables for stock per location (so one item can live on a shelf and on three trucks) and for purchase orders.</li></ul></div>';
 }
 
@@ -722,7 +812,7 @@ function deep(){const h=location.hash.slice(1);return h.startsWith('item-')?byId
 function view(){const h=location.hash.slice(1);if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
 function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===v));
   if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();badges();
-  $('mode').textContent='Inventory · '+(shared?'shared, live':'saved on this device')}
+  $('mode').textContent='Inventory · '+(shared?'shared, live':standalone&&sb?'signing in…':'saved on this device')}
 addEventListener('hashchange',()=>{render();scrollTo(0,0);openDeep()});
 function openDeep(){const x=deep();if(x)detail(x.id)}
 
@@ -762,7 +852,8 @@ document.addEventListener('click',e=>{
   if(t.id==='copytags'){const tl=S.items.filter(x=>x.kind==='tool').map(x=>x.code+'  '+x.name+'\n'+tagLink(x)).join('\n\n');navigator.clipboard?.writeText(tl).then(()=>toast('All tool tag links copied'),()=>toast('Copy was blocked here'));return}
   if(d.jmode){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',b===t));const pl=d.jmode==='plan';$('jm-plan').hidden=!pl;$('jm-list').hidden=pl;$('jm-list2').hidden=pl;return}
   if('sheet' in d){const p=planImgs[+d.sheet];p.on=!p.on;renderSheets();return}
-  if(t.id==='seeddb'){seedShared(t);return}
+  if(t.id==='seeddb'){standalone?seedCloud(t):seedShared(t);return}
+  if(t.id==='signout'){sb&&sb.auth.signOut();return}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.photo&&t.files[0])setPhoto(t.dataset.photo,t.files[0])});
 $('who').onchange=()=>{try{localStorage.setItem(meKey,$('who').value)}catch(e){}};
@@ -780,6 +871,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 /* ---------- Claude and the shared database light up when available ---------- */
 let sample=null;
 async function boot(){
+  if(!window.claude?.use){await bootStandalone();return}
   const use=n=>window.claude?.use?Promise.race([window.claude.use(n),new Promise(r=>setTimeout(()=>r(null),10000))]).catch(()=>null):Promise.resolve(null);
   sample=await use('sample');
   $('jobeng').textContent=sample?'Claude will match the list, including messy or handwritten ones.':'';
