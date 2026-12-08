@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Standard Electric Inventory</title>
-<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list, or upload electrical plan sheets for a device takeoff, to compare it against what is on hand. The shelf map is drawn like a two-column breaker panel.">
+<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list, or upload electrical plan sheets for a device takeoff, to compare it against what is on hand, with a PDF summary, risk assessment, code check and Excel quote workbook. The shelf map is drawn like a two-column breaker panel.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -758,11 +758,11 @@ async function bootStandalone(){
   if(data.session)startCloud(data.session);else showLogin();
 }
 function showLogin(msg){
-  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll email you a 6-digit code.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a code</button></div><p class="note" id="lg-msg"></p>');
+  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll send you a sign-in link. Open the email on this phone and tap Sign in.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a sign-in link</button></div><p class="note" id="lg-msg"></p>');
   $('pn').querySelector('.x').hidden=true;$('sheet').querySelector('.bk').removeAttribute('data-act');
   let sent=false;
   $('lg-go').onclick=async()=>{const email=$('lg-email').value.trim().toLowerCase();if(!email)return;$('lg-go').disabled=true;
-    try{if(!sent){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});if(error)throw error;sent=true;$('lg-codebox').hidden=false;$('lg-go').textContent='Sign in';$('lg-msg').textContent='Check your email. Type the code here, or tap the link in the email.';$('lg-code').focus()}
+    try{if(!sent){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});if(error)throw error;sent=true;$('lg-codebox').hidden=false;$('lg-go').textContent='Sign in';$('lg-msg').textContent='Check your email on this phone and tap Sign in. If the email shows a 6-digit code instead, type it here.';$('lg-code').focus()}
       else{const {data,error}=await sb.auth.verifyOtp({email,token:$('lg-code').value.trim(),type:'email'});if(error)throw error;startCloud(data.session)}}
     catch(e){$('lg-msg').textContent='That did not work: '+(e?.message||'try again')}
     $('lg-go').disabled=false};
