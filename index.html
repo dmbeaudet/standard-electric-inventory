@@ -1,0 +1,669 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Standard Electric Inventory</title>
+<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out, and paste a job's material list to compare it against what is on hand. The shelf map is drawn like a two-column breaker panel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool, plain and quick for people in gloves on a job
+   IDEA a load-center panel directory: shelves are breakers, labels in condensed type
+   PICTURE the warehouse as a two-column breaker panel, each shelf a breaker showing its count and low-stock state
+   COLOUR white and panel steel, near-black ink, wire red for low stock, wire blue for tools and actions
+   TYPE Barlow Condensed for labels and numbers + Barlow for text
+   LAYOUT phone: title bar, panel, search, list, bottom tab bar; wider: panel beside list */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#111315);--ink:light-dark(#16181b,#eceff2);--steel:light-dark(#e7eaed,#1e2226);--steel2:light-dark(#d5dade,#2a2f35);--line:light-dark(#c9cfd5,#384048);--mut:light-dark(#57606a,#a3acb6);--red:light-dark(#cf2a1f,#ff6257);--redbg:light-dark(#fde9e7,#3a1715);--blue:light-dark(#1d5bbf,#78a9ff);--bluebg:light-dark(#e6eefb,#172540);--card:light-dark(#ffffff,#171a1d)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,-apple-system,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;letter-spacing:-.01em;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));display:flex;align-items:center;gap:10px}
+.brand{flex:1;display:flex;flex-direction:column}
+.brand b{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1}
+.brand span{font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.who{width:auto;max-width:120px;flex:none;background:transparent;border:1px solid color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg);border-radius:8px;padding:8px 10px;min-height:40px;font-size:15px}
+.gear{background:transparent;border:0;color:var(--bg);width:44px;height:44px;border-radius:8px;display:grid;place-items:center}
+main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 110px}
+.view{display:none}
+.view.on{display:block}
+.title{font-size:clamp(30px,6vw,40px);margin:4px 0 4px}
+.sub{color:var(--mut);margin:0 0 14px;font-size:15px}
+.note{font-size:13px;color:var(--mut)}
+.split{display:grid;gap:20px}
+@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.split>.stick{position:sticky;top:80px}}
+.panel{background:var(--steel);border:2px solid var(--steel2);border-radius:14px;padding:12px}
+.phead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.phead h3{font-size:18px}
+.brks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 14px;position:relative}
+.brks::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--steel2);border-radius:2px}
+.brk{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:7px;padding:6px 8px;min-height:46px;text-align:left;position:relative}
+.brk .hd{width:10px;height:26px;border-radius:3px;background:var(--ink);flex:none;box-shadow:inset 0 -9px 0 color-mix(in srgb,var(--ink) 60%,var(--bg))}
+.brk.r{flex-direction:row-reverse;text-align:right}
+.brk .tx{flex:1;display:flex;flex-direction:column;line-height:1.1}
+.brk .tx b{font-family:"Barlow Condensed",sans-serif;font-size:17px}
+.brk .tx span{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brk.low .hd{background:var(--red);box-shadow:none}
+.brk.sel{outline:3px solid var(--blue);outline-offset:-1px}
+.brk.empty .tx span{opacity:.6}
+.subp{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:2px dashed var(--steel2)}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:8px 12px;min-height:40px;font-size:15px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip .dot{width:8px;height:8px;border-radius:50%;background:var(--red)}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mut);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:8px;height:16px;border-radius:2px;background:var(--ink);vertical-align:-3px;margin-right:5px}
+.legend i.l{background:var(--red)}
+.search{display:flex;gap:8px;margin-bottom:10px}
+.search input{flex:1}
+input,select,textarea{background:var(--card);border:1.5px solid var(--line);border-radius:9px;padding:10px 12px;font-size:16px;min-height:46px;width:100%}
+textarea{min-height:200px;resize:vertical;line-height:1.4}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none}
+.chips .chip{flex:none}
+.list{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 2px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left;width:100%}
+.ic{width:44px;height:44px;border-radius:9px;background:var(--steel);display:grid;place-items:center;overflow:hidden;color:var(--ink)}
+.ic img{width:100%;height:100%;object-fit:cover}
+.ic svg{width:26px;height:26px}
+.nm{font-weight:600;line-height:1.25}
+.mt{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.q{text-align:right;min-width:72px}
+.q b{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1;font-variant-numeric:tabular-nums}
+.q small{display:block;font-size:13px;color:var(--mut)}
+.meter{height:4px;background:var(--steel2);border-radius:2px;margin-top:5px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--ink)}
+.low .q b,.lowt{color:var(--red)}
+.low .meter i{background:var(--red)}
+.tag{display:inline-block;font-size:13px;font-weight:600;border-radius:5px;padding:1px 7px;white-space:nowrap}
+.tag.red{background:var(--redbg);color:var(--red)}
+.tag.blue{background:var(--bluebg);color:var(--blue)}
+.tag.grey{background:var(--steel);color:var(--mut)}
+.btn{border:0;border-radius:10px;padding:12px 16px;min-height:46px;font-weight:600;background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.alt{background:var(--steel);color:var(--ink)}
+.btn.blue{background:var(--blue);color:#fff}
+.btn.red{background:var(--red);color:#fff}
+.btn.sm{min-height:40px;padding:8px 12px;font-size:15px}
+.btn[disabled]{opacity:.45}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:8px;margin:12px 0}
+.fig{background:var(--steel);border-radius:10px;padding:10px 12px}
+.fig b{font-family:"Barlow Condensed",sans-serif;font-size:clamp(24px,7vw,32px);white-space:nowrap;line-height:1;display:block;font-variant-numeric:tabular-nums}
+.fig span{font-size:13px;color:var(--mut)}
+.fig.red b{color:var(--red)}
+.sect{font-size:22px;margin:22px 0 8px}
+.vendor{font-family:"Barlow Condensed",sans-serif;font-size:19px;margin:16px 0 4px;display:flex;justify-content:space-between}
+.orow{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.orow input{min-height:42px;text-align:right;padding:8px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
+.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--mut);text-decoration:none;font-size:13px;font-weight:600;padding:4px 0;min-height:52px;position:relative}
+.tabs a svg{width:26px;height:26px}
+.tabs a.on{color:var(--ink)}
+.tabs a.scan{color:var(--bg)}
+.tabs a.scan span.b{background:var(--blue);width:58px;height:58px;border-radius:50%;display:grid;place-items:center;margin-top:-22px;border:4px solid var(--bg);color:#fff}
+.tabs a.scan em{font-style:normal;color:var(--mut)}
+.tabs a.scan.on em{color:var(--ink)}
+.badge{position:absolute;top:0;left:calc(50% + 6px);background:var(--red);color:#fff;font-size:12px;border-radius:9px;padding:0 6px;line-height:18px}
+.scanbox{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;border:3px dashed var(--line);border-radius:18px;padding:26px 16px;text-align:center;background:var(--steel);min-height:210px;position:relative}
+.scanbox svg{width:84px;height:84px;color:var(--blue)}
+.scanbox input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--steel);border-radius:11px;padding:4px;gap:4px;margin-bottom:14px}
+.seg button{border:0;background:none;border-radius:8px;min-height:42px;font-weight:600;font-size:15px}
+.seg button.on{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+.step{display:flex;align-items:center;gap:8px}
+.step button{width:52px;height:52px;border-radius:10px;border:1.5px solid var(--line);background:var(--steel);font-size:26px;font-weight:700}
+.step input{width:90px;text-align:center;font-family:"Barlow Condensed",sans-serif;font-size:28px;min-height:52px}
+.sheet{position:fixed;inset:0;z-index:50;display:none}
+.sheet.on{display:block}
+.sheet .bk{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+.sheet .pn{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:var(--bg);border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));animation:up .2s ease-out}
+@media(min-width:700px){.sheet .pn{left:50%;right:auto;width:640px;margin-left:-320px;bottom:auto;top:5%;max-height:90%;border-radius:18px}}
+@keyframes up{from{transform:translateY(40px);opacity:.5}}
+@media(prefers-reduced-motion:reduce){.sheet .pn{animation:none}}
+.x{float:right;width:44px;height:44px;border:0;background:var(--steel);border-radius:50%;font-size:22px;line-height:1}
+.dh{display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center;margin-bottom:12px}
+.dh .ic{width:96px;height:96px;border-radius:14px}
+.dh .ic svg{width:52px;height:52px}
+.dh h2{font-size:28px}
+.big{font-family:"Barlow Condensed",sans-serif;font-size:56px;line-height:1;font-variant-numeric:tabular-nums}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin:14px 0}
+.kv div span{display:block;font-size:13px;color:var(--mut)}
+.kv div b{font-weight:600;overflow-wrap:anywhere}
+.qr{background:#fff;padding:8px;border-radius:8px;width:118px;height:118px}
+.qr svg{width:100%;height:100%;display:block}
+.form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);font-weight:600}
+.form .w{grid-column:1/-1}
+.hist{font-size:14px;border-top:1px solid var(--line);margin-top:8px}
+.hist div{padding:7px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
+.hist div span:last-child{color:var(--mut);white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:60;max-width:min(92vw,480px);font-size:15px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.toast.on{display:block}
+.jr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.jr .nums{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jr .mt{white-space:normal}
+.banner{background:var(--bluebg);color:var(--ink);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:15px}
+.empty{color:var(--mut);padding:24px 0;text-align:center}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{font-weight:600;cursor:pointer;min-height:32px}
+.prose p{margin:.4em 0 .8em;max-width:68ch}
+.prose li{margin-bottom:.4em;max-width:68ch}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>Standard Electric</b><span id="mode">Inventory · saved on this device</span></div>
+  <select class="who" id="who" aria-label="Who is using the app"></select>
+  <button class="gear" data-go="setup" aria-label="Setup and data"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+
+<main>
+<div id="banner"></div>
+
+<section class="view" id="v-stock">
+  <div class="split">
+    <div class="stick">
+      <h1 class="title">Warehouse</h1>
+      <p class="sub">Tap a shelf to see what is on it. Red handles have something low.</p>
+      <div class="panel">
+        <div class="phead"><h3>Shelves A1–B10</h3><button class="chip" data-shelf="">Show all</button></div>
+        <div class="brks" id="brks"></div>
+        <div class="subp" id="subp"></div>
+        <div class="legend"><span><i></i>Stocked</span><span><i class="l"></i>Something low</span></div>
+      </div>
+    </div>
+    <div>
+      <div class="search"><input id="q" type="search" placeholder="Search name, part number or code" autocomplete="off"><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
+      <div class="chips" id="cats"></div>
+      <div class="note" id="count"></div>
+      <div class="list" id="list"></div>
+      <p class="note">Sample inventory: names, counts, prices and people are made up for the prototype.</p>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-tools">
+  <h1 class="title">Tools</h1>
+  <p class="sub">Who has what, and where the rest of the tools are.</p>
+  <div class="figs" id="toolfigs"></div>
+  <div id="toolout"></div>
+</section>
+
+<section class="view" id="v-scan">
+  <h1 class="title">Scan</h1>
+  <div class="seg" id="seg">
+    <button data-mode="use" class="on">Use stock</button>
+    <button data-mode="add">Receive</button>
+    <button data-mode="tool">Tool out/in</button>
+  </div>
+  <label class="scanbox" for="cam">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M7 8v8M10 8v8M12.5 8v8M15 8v8M17 8v8"/></svg>
+    <b class="cond" style="font-size:24px">Take a photo of the barcode</b>
+    <span class="note">The page reads barcodes and QR labels from the photo.</span>
+    <input type="file" id="cam" accept="image/*" capture="environment">
+  </label>
+  <div class="search" style="margin-top:12px"><input id="code" placeholder="Or type the code (e.g. SE1012 or T-003)" autocomplete="off" autocapitalize="characters"><button class="btn" id="codego">Find</button></div>
+  <div id="scanres"></div>
+  <p class="note">Live camera scanning (point and it beeps) needs the full app outside this preview. Here, the iPhone camera takes a still photo instead. To try it, open any item and scan its QR label from another screen.</p>
+</section>
+
+<section class="view" id="v-reorder">
+  <h1 class="title">Reorder list</h1>
+  <p class="sub">Items at or below their minimum, plus anything added from a job check.</p>
+  <div class="figs" id="rofigs"></div>
+  <div class="btns"><button class="btn" id="copyorder">Copy order as text</button></div>
+  <div id="rolist"></div>
+</section>
+
+<section class="view" id="v-job">
+  <h1 class="title">Check a job</h1>
+  <p class="sub">Paste or upload a job's material list. It is matched against stock to show what you have, what is short, and what you don't carry.</p>
+  <div class="form">
+    <label class="w">Job name<input id="jobname" value="Hansen basement finish"></label>
+    <label class="w">Material list<textarea id="jobtext"></textarea></label>
+  </div>
+  <div class="btns" style="margin-top:10px">
+    <button class="btn blue" id="jobgo">Check against stock</button>
+    <label class="btn alt" for="jobfile">Upload list or photo</label>
+    <input type="file" id="jobfile" accept=".txt,.csv,text/plain,text/csv,image/*" hidden>
+  </div>
+  <p class="note" id="jobeng"></p>
+  <div id="jobout"></div>
+</section>
+
+<section class="view" id="v-setup">
+  <h1 class="title">Setup and data</h1>
+  <div id="setupout"></div>
+</section>
+</main>
+
+<nav class="tabs" aria-label="Main">
+  <a href="#stock" data-tab="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="8" rx="1"/><rect x="14" y="3" width="7" height="8" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>Stock</a>
+  <a href="#tools" data-tab="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.7-8.7a4 4 0 0 1-2-2z"/></svg>Tools</a>
+  <a href="#scan" data-tab="scan" class="scan"><span class="b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 9v6M11 9v6M15 9v6M17 9v6"/></svg></span><em>Scan</em></a>
+  <a href="#reorder" data-tab="reorder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.4 11h11L21 7H6.2"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>Reorder<span class="badge" id="robadge" hidden></span></a>
+  <a href="#job" data-tab="job"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="m8.5 14 2.5 2.5 4.5-5"/></svg>Job</a>
+</nav>
+
+<div class="sheet" id="sheet"><div class="bk" data-act="close"></div><div class="pn" id="pn" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" async></script>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js" async></script>
+<script>
+{
+/* ---------- Data model (same shape planned for the shared database) ----------
+ item:   {id, kind:'material'|'tool', name, cat, part, mfr, loc, qty, unit, min, par, vendor, cost, code, sheet, photo,
+          onOrder, reorderQty, out:{who, since, job}|null}
+ person: {id, name}
+ log:    {id, ts, who, itemId, item, act:'use'|'add'|'out'|'in'|'adjust'|'order'|'recv', qty, job}
+*/
+const KEY='se-inventory-v1';
+const SHELVES=[...Array(10)].map((_,i)=>'A'+(i+1)).concat([...Array(10)].map((_,i)=>'B'+(i+1)));
+const OTHER=['Wire cage','Conduit rack','Tool crib','Truck 1','Truck 2','Truck 3','Job site'];
+const SHELFNAME={A1:'Wire nuts, connectors',A2:'Screws, bolts',A3:'Anchors, ties',A4:'EMT fittings',A5:'Straps, hangers',A6:'Tape, lube',A7:'Panels',A8:'Low voltage',A9:'Smoke, CO',A10:'Raceway',B1:'4" boxes, rings',B2:'Device boxes',B3:'Receptacles',B4:'Switches, plates',B5:'QO breakers',B6:'Homeline breakers',B7:'Downlights',B8:'Fixtures',B9:'Weatherproof',B10:'Specialty'};
+const CATS=['Wire','Conduit','Fittings','Boxes','Devices','Breakers','Connectors','Fasteners','Lighting','Misc','Tools'];
+const IC={
+Wire:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M20 12h3"/>',
+Conduit:'<path d="M2 8h13a5 5 0 0 1 5 5v9M2 14h11v8"/>',
+Fittings:'<rect x="3" y="8" width="18" height="8" rx="2"/><path d="M9 8v8M15 8v8M12 4v4"/>',
+Boxes:'<rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="12" cy="12" r="3.5"/>',
+Devices:'<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10 7.5v2.5M14 7.5v2.5M10 14.5v2.5M14 14.5v2.5"/>',
+Breakers:'<rect x="7" y="2.5" width="10" height="19" rx="1.5"/><rect x="10" y="7" width="4" height="7" rx="1"/>',
+Connectors:'<path d="M8 20h8L15 9a3 3 0 0 0-6 0z"/><path d="M9.4 15h5.2M9.7 12h4.6M12 20v2"/>',
+Fasteners:'<path d="M7 4h10M12 4v15l-1.5 2.5M12 8l3 1M12 12l3 1M12 16l3 1"/>',
+Lighting:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>',
+Misc:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
+Tools:'<path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.7-8.7a4 4 0 0 1-2-2z"/>'};
+const svgI=c=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+(IC[c]||IC.Misc)+'</svg>';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const day=86400000;
+
+function seed(){
+  const V1='Crescent Electric',V2='CED',V3='Grainger';
+  const m=(id,name,cat,part,mfr,loc,qty,unit,min,par,vendor,cost)=>({id,kind:'material',name,cat,part,mfr,loc,qty,unit,min,par,vendor,cost,code:'SE'+id.slice(1),sheet:'',photo:'',onOrder:0,reorderQty:0,out:null});
+  const items=[
+  m('m1001','12 AWG THHN solid, black, 500 ft','Wire','THHN12SOLBK500','Southwire','Wire cage',3,'spool',2,6,V1,95),
+  m('m1002','12 AWG THHN solid, white, 500 ft','Wire','THHN12SOLWH500','Southwire','Wire cage',2,'spool',2,6,V1,95),
+  m('m1003','12 AWG THHN solid, green, 500 ft','Wire','THHN12SOLGN500','Southwire','Wire cage',4,'spool',1,4,V1,95),
+  m('m1004','12/2 NM-B Romex, 250 ft','Wire','28828255','Southwire','Wire cage',5,'roll',4,10,V1,145),
+  m('m1005','14/2 NM-B Romex, 250 ft','Wire','28827455','Southwire','Wire cage',6,'roll',4,10,V1,105),
+  m('m1006','10/3 NM-B Romex, 125 ft','Wire','63950055','Southwire','Wire cage',1,'roll',2,4,V1,210),
+  m('m1007','12/2 MC cable, 250 ft','Wire','55276703','Southwire','Wire cage',3,'roll',2,6,V1,180),
+  m('m1008','1/2 in EMT conduit, 10 ft','Conduit','101543','Wheatland','Conduit rack',140,'stick',50,200,V2,7.5),
+  m('m1009','3/4 in EMT conduit, 10 ft','Conduit','101568','Wheatland','Conduit rack',38,'stick',40,150,V2,12),
+  m('m1010','1 in EMT conduit, 10 ft','Conduit','101582','Wheatland','Conduit rack',22,'stick',15,60,V2,19),
+  m('m1011','1/2 in PVC Sch 40, 10 ft','Conduit','49005','Cantex','Conduit rack',30,'stick',20,60,V2,4.5),
+  m('m1012','1/2 in EMT set-screw connector','Fittings','230-DC','Bridgeport','A4',220,'ea',100,400,V2,.45),
+  m('m1013','1/2 in EMT set-screw coupling','Fittings','260-DC','Bridgeport','A4',180,'ea',100,400,V2,.4),
+  m('m1014','3/4 in EMT set-screw connector','Fittings','231-DC','Bridgeport','A4',60,'ea',75,250,V2,.75),
+  m('m1015','3/4 in EMT set-screw coupling','Fittings','261-DC','Bridgeport','A4',90,'ea',75,250,V2,.7),
+  m('m1016','1/2 in one-hole EMT strap','Fittings','6A-1','Bridgeport','A5',300,'ea',150,500,V2,.18),
+  m('m1017','3/4 in one-hole EMT strap','Fittings','6A-2','Bridgeport','A5',120,'ea',100,300,V2,.25),
+  m('m1018','4 in square box, 1-1/2 in deep','Boxes','232','Raco','B1',75,'ea',40,120,V1,2.9),
+  m('m1019','4 in square mud ring, 1-gang, 1/2 in','Boxes','768','Raco','B1',60,'ea',40,120,V1,1.6),
+  m('m1020','1-gang old-work box','Boxes','B114R','Carlon','B2',18,'ea',30,100,V1,1.1),
+  m('m1021','1-gang new-work nail-on box','Boxes','B118A','Carlon','B2',140,'ea',50,200,V1,.65),
+  m('m1022','Fan-rated ceiling box, 4 in round','Boxes','8335','Raco','B2',12,'ea',10,30,V1,6.5),
+  m('m1023','15A duplex receptacle, TR, white','Devices','T5320-W','Leviton','B3',160,'ea',100,300,V1,.95),
+  m('m1024','20A duplex receptacle, TR, white','Devices','T5820-W','Leviton','B3',45,'ea',50,150,V1,2.4),
+  m('m1025','20A GFCI receptacle, white','Devices','GFNT2-W','Leviton','B3',24,'ea',20,60,V1,18),
+  m('m1026','15A single-pole switch, white','Devices','1451-2W','Leviton','B4',90,'ea',50,150,V1,.9),
+  m('m1027','15A 3-way switch, white','Devices','5603-2W','Leviton','B4',30,'ea',20,60,V1,2.8),
+  m('m1028','1-gang Decora wall plate, white','Devices','80401-W','Leviton','B4',200,'ea',100,300,V1,.4),
+  m('m1029','QO 20A 1-pole breaker','Breakers','QO120','Square D','B5',18,'ea',10,30,V1,9),
+  m('m1030','QO 15A 1-pole breaker','Breakers','QO115','Square D','B5',12,'ea',10,30,V1,9),
+  m('m1031','Homeline 20A 1-pole breaker','Breakers','HOM120','Square D','B6',25,'ea',10,30,V1,6),
+  m('m1032','Homeline 20A combination AFCI breaker','Breakers','HOM120CAFI','Square D','B6',6,'ea',8,20,V1,48),
+  m('m1033','Homeline 30A 2-pole breaker','Breakers','HOM230','Square D','B6',5,'ea',4,12,V1,14),
+  m('m1034','Yellow wire nut, box of 100','Connectors','30-451','Ideal','A1',14,'box',6,20,V1,9),
+  m('m1035','Red wire nut, box of 100','Connectors','30-452','Ideal','A1',9,'box',6,20,V1,11),
+  m('m1036','Wago 221 3-port lever nut, box of 50','Connectors','221-413','Wago','A1',4,'box',5,15,V1,22),
+  m('m1037','Green grounding wire nut, box of 50','Connectors','30-1030','Ideal','A1',7,'box',4,12,V1,14),
+  m('m1038','#8 x 1/2 in zip screw, box of 1000','Fasteners','ZIP8','Generic','A2',6,'box',3,10,V3,24),
+  m('m1039','1/4-20 x 1 in hex bolt, box of 100','Fasteners','HB14-1','Generic','A2',4,'box',2,6,V3,12),
+  m('m1040','1/4-20 hex nut, box of 100','Fasteners','HN14','Generic','A2',5,'box',2,6,V3,6),
+  m('m1041','1/4 x 1-1/4 in Tapcon, box of 100','Fasteners','24210','Tapcon','A3',2,'box',3,8,V3,32),
+  m('m1042','8 in UV cable ties, bag of 100','Fasteners','CT8UV','Gardner Bender','A3',22,'bag',10,30,V3,7),
+  m('m1043','3/8-16 threaded rod, 10 ft','Fasteners','TR38-10','Generic','Conduit rack',12,'stick',6,20,V2,9),
+  m('m1044','Unistrut channel, 1-5/8 in, 10 ft','Fasteners','P1000-10','Unistrut','Conduit rack',15,'stick',8,25,V2,38),
+  m('m1045','6 in LED wafer downlight, 5CCT','Lighting','WF6 LED 5CCT','Lithonia','B7',36,'ea',24,72,V1,18),
+  m('m1046','4 in LED wafer downlight, 5CCT','Lighting','WF4 LED 5CCT','Lithonia','B7',10,'ea',24,72,V1,16),
+  m('m1047','4 ft LED wraparound fixture','Lighting','FMLWL 48','Lithonia','B8',8,'ea',4,12,V1,45),
+  m('m1048','Super 33+ electrical tape','Misc','Super 33+','3M','A6',40,'roll',24,60,V1,5.5),
+  m('m1049','Yellow 77 pulling lube, quart','Misc','31-351','Ideal','A6',3,'qt',2,6,V1,14),
+  m('m1050','100A 20-space load center','Misc','HOM2040M100PC','Square D','A7',2,'ea',1,3,V1,140),
+  m('m1051','Cat6 cable, 1000 ft box','Wire','CAT6-BL-1000','Southwire','A8',2,'box',1,3,V1,165),
+  m('m1052','Hardwired smoke/CO alarm','Misc','i4618AC','Kidde','A9',8,'ea',6,18,V1,38),
+  m('m1053','Surface raceway, 5 ft','Fittings','V500','Wiremold','A10',20,'ea',10,30,V1,6),
+  m('m1054','In-use weatherproof cover, 1-gang','Boxes','WIU-1','TayMac','B9',14,'ea',10,30,V1,9),
+  m('m1055','NEMA 14-50 receptacle','Devices','279','Leviton','B10',3,'ea',2,6,V1,16),
+  m('m1056','5/8 in x 8 ft ground rod','Misc','615880','Erico','Conduit rack',6,'ea',4,12,V2,22),
+  m('m1057','1/2 in EMT set-screw connector (truck stock)','Fittings','230-DC','Bridgeport','Truck 2',40,'ea',25,60,V2,.45)];
+  const T=(n,name,part,mfr,loc,out)=>({id:'t'+n,kind:'tool',name,cat:'Tools',part,mfr,loc,qty:1,unit:'ea',min:0,par:1,vendor:'',cost:0,code:'T-'+n,sheet:'',photo:'',onOrder:0,reorderQty:0,out});
+  const o=(who,d,job)=>({who,since:Date.now()-d*day,job});
+  items.push(
+  T('001','Electric conduit bender, 1/2–2 in','555','Greenlee','Tool crib',o('p4',3,'Bridger Canyon remodel')),
+  T('002','M18 knockout kit','2677-21','Milwaukee','Tool crib',o('p1',1,'Main St. tenant finish')),
+  T('003','1/2 in EMT hand bender','51603','Klein','Truck 1',null),
+  T('004','3/4 in EMT hand bender','51604','Klein','Tool crib',null),
+  T('005','Steel fish tape, 240 ft','FTS438-240','Greenlee','Tool crib',o('p3',6,'Gallatin Gateway shop')),
+  T('006','Electrical tester','T6-1000','Fluke','Tool crib',null),
+  T('007','Clamp meter','376 FC','Fluke','Tool crib',o('p6',2,'Main St. tenant finish')),
+  T('008','M18 Hole Hawg right-angle drill','2807-20','Milwaukee','Tool crib',null),
+  T('009','Super Tugger cable puller','6001','Greenlee','Tool crib',null),
+  T('010','M18 cable cutter','2672-21','Milwaukee','Tool crib',o('p5',12,'Four Corners service upgrade')),
+  T('011','8 ft fiberglass step ladder','FS108','Werner','Truck 2',null),
+  T('012','24 ft extension ladder','D6224-2','Werner','Truck 3',null),
+  T('013','Insulation resistance tester','1507','Fluke','Tool crib',null),
+  T('014','Power drive pipe threader','700','Ridgid','Tool crib',null));
+  const people=['Jack','Mike','Cody','Luis','Tanner','Sarah','Ben','Kyle','Dustin','Rachel'].map((n,i)=>({id:'p'+(i+1),name:n}));
+  const L=(h,who,id,act,qty,job)=>{const it=items.find(x=>x.id===id);return {id:uid('l'),ts:Date.now()-h*3600000,who,itemId:id,item:it.name,act,qty,job}};
+  const log=[L(2,'p1','m1023','use',12,'Main St. tenant finish'),L(3,'p1','m1012','use',30,'Main St. tenant finish'),L(5,'p3','m1009','use',14,'Gallatin Gateway shop'),L(20,'p2','m1004','add',4,''),L(26,'p6','m1046','use',14,'Main St. tenant finish'),L(30,'p1','t002','out',1,'Main St. tenant finish')];
+  return {items,people,log,locs:SHELVES.concat(OTHER)};
+}
+
+/* ---------- Storage: local by default, shared database when the page can reach it ---------- */
+let S={items:[],people:[],log:[],locs:[]};
+let shared=null; // the db namespace when in shared mode
+function loadLocal(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items))return s}catch(e){}return seed()}
+function saveLocal(){if(shared)return;try{localStorage.setItem(KEY,JSON.stringify({...S,log:S.log.slice(0,400)}))}catch(e){}}
+function put(coll,obj){ // one write path for every change
+  const arr=S[coll];const i=arr.findIndex(x=>x.id===obj.id);if(i<0)arr.unshift(obj);else arr[i]=obj;
+  if(shared){shared.collection(coll).doc(obj.id).set(JSON.parse(JSON.stringify(obj))).catch(err=>toast('Could not save to the shared database: '+(err?.message||'refused')))}
+  saveLocal();
+}
+function del(coll,id){S[coll]=S[coll].filter(x=>x.id!==id);if(shared)shared.collection(coll).doc(id).delete().catch(()=>{});saveLocal()}
+function log(it,act,qty,job){const me=$('who').value;put('log',{id:uid('l'),ts:Date.now(),who:me,itemId:it.id,item:it.name,act,qty,job:job||''});S.log.sort((a,b)=>b.ts-a.ts)}
+
+S=loadLocal();
+const meKey='se-me';
+const pname=id=>(S.people.find(p=>p.id===id)||{}).name||'Someone';
+const byId=id=>S.items.find(x=>x.id===id);
+const isLow=it=>it.kind==='material'&&it.qty<=it.min;
+const needsOrder=it=>it.kind==='material'&&!it.onOrder&&(isLow(it)||it.reorderQty>0);
+const fmtQ=n=>Number.isInteger(n)?String(n):String(Math.round(n*100)/100);
+const money=n=>'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const ago=t=>{const d=(Date.now()-t)/day;if(d<1/24)return 'just now';if(d<1)return Math.round(d*24)+' h ago';if(d<2)return 'yesterday';return Math.floor(d)+' days ago'};
+const icon=it=>'<div class="ic">'+(it.photo&&it.photo.startsWith('data:image/')?'<img alt="" src="'+esc(it.photo)+'">':svgI(it.cat))+'</div>';
+
+/* ---------- UI state ---------- */
+const F={q:'',cat:'',loc:''};
+let scanMode='use',lastJob=localStorage.getItem('se-job')||'';
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),3200)}
+
+function renderWho(){const w=$('who');const cur=localStorage.getItem(meKey)||'p1';w.innerHTML=S.people.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');w.value=S.people.some(p=>p.id===cur)?cur:(S.people[0]||{}).id||''}
+
+function renderStock(){
+  const mats=S.items;
+  $('brks').innerHTML=SHELVES.map((s,i)=>{const at=mats.filter(x=>x.loc===s);const low=at.filter(isLow).length;
+    return '<button class="brk'+(i>=10?' r':'')+(low?' low':'')+(at.length?'':' empty')+(F.loc===s?' sel':'')+'" data-shelf="'+s+'"><i class="hd"></i><span class="tx"><b>'+s+(low?' · '+low+' low':'')+'</b><span>'+esc(SHELFNAME[s]||'')+' · '+at.length+'</span></span></button>'}).join('');
+  // order A1,B1,A2,B2... so the panel reads like a breaker directory
+  const b=$('brks');const kids=[...b.children];b.innerHTML='';for(let i=0;i<10;i++){b.appendChild(kids[i]);b.appendChild(kids[i+10])}
+  const others=S.locs.filter(l=>!SHELVES.includes(l));
+  $('subp').innerHTML=others.map(l=>{const at=mats.filter(x=>x.loc===l);const low=at.filter(isLow).length;return '<button class="chip'+(F.loc===l?' on':'')+'" data-shelf="'+esc(l)+'">'+(low?'<i class="dot"></i>':'')+esc(l)+' · '+at.length+'</button>'}).join('');
+  $('cats').innerHTML=['','Low'].concat(CATS).map(c=>'<button class="chip'+(F.cat===c?' on':'')+'" data-cat="'+esc(c)+'">'+(c||'All')+(c==='Low'?' ('+S.items.filter(isLow).length+')':'')+'</button>').join('');
+  const q=F.q.toLowerCase().trim();
+  const rows=mats.filter(x=>(!F.loc||x.loc===F.loc)&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code).toLowerCase().includes(q)))
+    .sort((a,b)=>(isLow(b)-isLow(a))||a.name.localeCompare(b.name));
+  $('count').textContent=rows.length+' item'+(rows.length===1?'':'s')+(F.loc?' on '+F.loc:'')+(F.cat?' · '+F.cat:'');
+  $('list').innerHTML=rows.length?rows.map(rowHtml).join(''):'<div class="empty">Nothing here. Try another shelf or clear the search.</div>';
+}
+function rowHtml(x){
+  if(x.kind==='tool'){const o=x.out;return '<button class="row" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc(x.mfr+' '+x.part)+' · '+esc(x.code)+'</div></span><span class="q">'+(o?'<span class="tag blue">'+esc(pname(o.who))+'</span><small>'+ago(o.since)+'</small>':'<span class="tag grey">In</span><small>'+esc(x.loc)+'</small>')+'</span></button>'}
+  const pct=Math.min(100,Math.round(x.qty/(x.par||1)*100));
+  return '<button class="row'+(isLow(x)?' low':'')+'" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc(x.loc)+' · '+esc(x.mfr+' '+x.part)+(x.onOrder?' · on order':'')+'</div></span><span class="q"><b>'+fmtQ(x.qty)+'</b><small>'+esc(x.unit)+' · min '+fmtQ(x.min)+'</small><div class="meter"><i style="width:'+pct+'%"></i></div></span></button>';
+}
+
+function renderTools(){
+  const tools=S.items.filter(x=>x.kind==='tool');const out=tools.filter(t=>t.out).sort((a,b)=>a.out.since-b.out.since);const inn=tools.filter(t=>!t.out);
+  const late=out.filter(t=>Date.now()-t.out.since>7*day).length;
+  $('toolfigs').innerHTML='<div class="fig"><b>'+out.length+'</b><span>checked out</span></div><div class="fig"><b>'+inn.length+'</b><span>available</span></div><div class="fig'+(late?' red':'')+'"><b>'+late+'</b><span>out over a week</span></div>';
+  const group=(t,arr)=>'<h2 class="sect">'+t+'</h2><div class="list">'+(arr.length?arr.map(rowHtml).join(''):'<div class="empty">None</div>')+'</div>';
+  $('toolout').innerHTML=group('Checked out',out)+group('In the shop or on trucks',inn)+'<div class="btns" style="margin-top:14px"><button class="btn alt" data-act="newtool">+ Add a tool</button></div>';
+}
+
+function renderReorder(){
+  const need=S.items.filter(needsOrder);const on=S.items.filter(x=>x.kind==='material'&&x.onOrder>0);
+  const sug=x=>x.reorderQty||Math.max(1,Math.ceil(x.par-x.qty));
+  const total=need.reduce((s,x)=>s+sug(x)*(x.cost||0),0);
+  $('rofigs').innerHTML='<div class="fig red"><b>'+need.length+'</b><span>to order</span></div><div class="fig"><b>'+on.length+'</b><span>on order</span></div><div class="fig"><b>'+'$'+Math.round(total).toLocaleString()+'</b><span>est. cost</span></div>';
+  const vendors=[...new Set(need.map(x=>x.vendor||'No vendor set'))].sort();
+  let h=vendors.map(v=>{const rs=need.filter(x=>(x.vendor||'No vendor set')===v);return '<div class="vendor"><span>'+esc(v)+'</span><span class="note">'+rs.length+' item'+(rs.length>1?'s':'')+'</span></div>'+rs.map(x=>'<div class="orow"><span><button class="nm" style="border:0;background:none;padding:0;text-align:left" data-open="'+esc(x.id)+'">'+esc(x.name)+'</button><div class="mt">'+esc(x.part)+' · have <b class="lowt">'+fmtQ(x.qty)+'</b> of min '+fmtQ(x.min)+(x.reorderQty?' · for a job':'')+'</div></span><input type="number" inputmode="decimal" min="0" id="rq-'+esc(x.id)+'" value="'+sug(x)+'" aria-label="Order quantity"><button class="btn sm" data-ordered="'+esc(x.id)+'">Ordered</button></div>').join('')}).join('');
+  if(!need.length)h='<div class="empty">Nothing is low right now.</div>';
+  if(on.length)h+='<h2 class="sect">On order</h2>'+on.map(x=>'<div class="orow"><span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+fmtQ(x.onOrder)+' '+esc(x.unit)+' from '+esc(x.vendor||'vendor')+'</div></span><span></span><button class="btn sm blue" data-recv="'+esc(x.id)+'">Received</button></div>').join('');
+  $('rolist').innerHTML=h;
+}
+function orderText(){const need=S.items.filter(needsOrder);const vs=[...new Set(need.map(x=>x.vendor||'No vendor set'))];
+  return vs.map(v=>'Standard Electric order: '+v+'\n'+need.filter(x=>(x.vendor||'No vendor set')===v).map(x=>{const q=($('rq-'+x.id)||{}).value||x.par-x.qty;return '- '+q+' '+x.unit+'  '+x.name+'  ('+x.mfr+' '+x.part+')'}).join('\n')).join('\n\n')}
+
+function badges(){const n=S.items.filter(needsOrder).length;const b=$('robadge');b.hidden=!n;b.textContent=n}
+
+/* ---------- Item sheet ---------- */
+function openSheet(h){$('pn').innerHTML='<button class="x" data-act="close" aria-label="Close">×</button>'+h;$('sheet').classList.add('on');$('pn').scrollTop=0}
+function closeSheet(){$('sheet').classList.remove('on')}
+function qrSvg(text){try{if(!window.qrcode)return '';const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true})}catch(e){return ''}}
+function detail(id){
+  const x=byId(id);if(!x)return;const tool=x.kind==='tool';
+  const hist=S.log.filter(l=>l.itemId===id).slice(0,8);
+  const actWord={use:'used',add:'added',out:'checked out',in:'checked in',adjust:'counted',order:'ordered',recv:'received'};
+  const sheetUrl=x.sheet&&/^https:\/\//.test(x.sheet)?x.sheet:'https://www.google.com/search?q='+encodeURIComponent(x.mfr+' '+x.part+' spec sheet');
+  let act;
+  if(tool){
+    act=x.out?'<p><span class="tag blue">Out</span> with <b>'+esc(pname(x.out.who))+'</b> since '+ago(x.out.since)+(x.out.job?' · '+esc(x.out.job):'')+'</p><div class="form"><label class="w">Return to<select id="d-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkin="'+esc(id)+'">Check in</button></div>'
+      :'<p><span class="tag grey">In</span> at <b>'+esc(x.loc)+'</b></p><div class="form"><label>Who<select id="d-who">'+S.people.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===$('who').value?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Job<input id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkout="'+esc(id)+'">Check out</button></div>';
+  }else{
+    act='<div style="display:flex;align-items:end;gap:16px;flex-wrap:wrap"><div><div class="big'+(isLow(x)?' lowt':'')+'">'+fmtQ(x.qty)+'</div><div class="note">'+esc(x.unit)+' on hand · min '+fmtQ(x.min)+' · full '+fmtQ(x.par)+'</div></div>'+(isLow(x)?'<span class="tag red">Low</span>':'')+(x.onOrder?'<span class="tag blue">'+fmtQ(x.onOrder)+' on order</span>':'')+'</div>'
+     +'<div class="card"><div class="step"><button data-step="-1" aria-label="Less">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1" aria-label="More">+</button><span class="note">'+esc(x.unit)+'</span></div>'
+     +'<label class="note" style="display:block;margin-top:10px">Job (optional)<input id="d-job" value="'+esc(lastJob)+'"></label>'
+     +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-use="'+esc(id)+'">Use</button><button class="btn alt" data-add="'+esc(id)+'">Add stock</button><button class="btn alt" data-count="'+esc(id)+'">Set count</button></div></div>';
+  }
+  openSheet('<div class="dh">'+icon(x)+'<div><h2>'+esc(x.name)+'</h2><div class="mt">'+esc(x.mfr)+' '+esc(x.part)+'</div><div style="margin-top:6px"><span class="tag grey">'+esc(x.loc)+'</span> <span class="tag grey">'+esc(x.cat)+'</span></div></div></div>'+act
+   +'<div class="kv"><div><span>Code</span><b>'+esc(x.code||'none')+'</b></div>'+(tool?'':'<div><span>Vendor</span><b>'+esc(x.vendor||'not set')+'</b></div><div><span>Unit cost</span><b>'+(x.cost?money(x.cost):'not set')+'</b></div><div><span>Value on hand</span><b>'+(x.cost?money(x.cost*x.qty):'–')+'</b></div>')+'</div>'
+   +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+(x.code&&window.qrcode?'<div class="qr" aria-label="QR label">'+qrSvg(x.code)+'</div>':'')+'<div class="btns" style="flex-direction:column;align-items:stretch;flex:1"><a class="btn alt" href="'+esc(sheetUrl)+'" target="_blank" rel="noopener">'+(x.sheet?'Data sheet':'Find data sheet')+'</a><label class="btn alt" for="d-photo">'+(x.photo?'Replace photo':'Add photo')+'</label><input type="file" id="d-photo" accept="image/*" hidden data-photo="'+esc(id)+'">'+(tool?'':'<button class="btn alt" data-toorder="'+esc(id)+'">Add to reorder list</button>')+'<button class="btn alt" data-edit="'+esc(id)+'">Edit details</button></div></div>'
+   +'<h3 class="sect" style="font-size:19px">Recent activity</h3><div class="hist">'+(hist.length?hist.map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+(actWord[l.act]||l.act)+(l.act==='out'||l.act==='in'?'':' '+fmtQ(l.qty))+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join(''):'<div><span class="note">No activity yet</span></div>')+'</div>');
+}
+function editForm(id,kind,code){
+  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:kind==='tool'?'Tool crib':'A1',qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null};
+  const f=(k,l,t,w)=>'<label'+(w?' class="w"':'')+'>'+l+'<input id="e-'+k+'" type="'+(t||'text')+'"'+(t==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(x[k])+'"></label>';
+  openSheet('<h2 style="font-size:28px;margin-bottom:12px">'+(id?'Edit item':'New '+(x.kind==='tool'?'tool':'item'))+'</h2><div class="form">'+f('name','Name','text',1)
+   +'<label>Category<select id="e-cat">'+CATS.map(c=>'<option'+(c===x.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></label><label>Location<select id="e-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'
+   +f('mfr','Manufacturer')+f('part','Part number')+(x.kind==='tool'?'':f('qty','On hand','number')+f('unit','Unit (ea, box, roll, stick, ft)')+f('min','Reorder at (min)','number')+f('par','Order up to (full)','number')+f('vendor','Vendor')+f('cost','Unit cost $','number'))
+   +f('code','Barcode or label code','text',1)+f('sheet','Data sheet link (https://…)','url',1)+'</div>'
+   +'<div class="btns" style="margin-top:14px"><button class="btn blue" data-save="'+esc(x.id)+'" data-kind="'+x.kind+'">Save</button>'+(id?'<button class="btn alt red" data-del="'+esc(id)+'">Delete</button>':'')+'</div>');
+}
+function saveForm(id,kind){
+  const g=k=>{const e=$('e-'+k);return e?e.value.trim():undefined};const n=k=>{const v=parseFloat(g(k));return isFinite(v)?v:0};
+  const old=id?byId(id):null;
+  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet')};
+  if(kind!=='tool'){Object.assign(x,{qty:n('qty'),unit:g('unit')||'ea',min:n('min'),par:n('par')||n('min'),vendor:g('vendor'),cost:n('cost')})}else Object.assign(x,{qty:1,unit:'ea',min:0,par:1});
+  if(old&&old.qty!==x.qty)log(x,'adjust',x.qty);
+  put('items',x);detail(x.id);render();toast('Saved');
+}
+
+/* quantity changes, all through one place */
+function change(id,act,n,job){
+  const x=byId(id);if(!x)return;const before=x.qty;const y={...x};
+  if(act==='use')y.qty=Math.max(0,before-n);else if(act==='add'||act==='recv')y.qty=before+n;else if(act==='adjust')y.qty=n;
+  if(act==='recv'){y.onOrder=0;y.reorderQty=0}
+  if(job){lastJob=job;try{localStorage.setItem('se-job',job)}catch(e){}}
+  put('items',y);log(y,act,act==='adjust'?n:n,job);
+  if(act==='use'&&y.qty<=y.min&&before>y.min)toast(y.name+' is now low and is on the reorder list');
+  else toast((act==='use'?'Used ':act==='adjust'?'Count set to ':'Added ')+fmtQ(n)+' '+y.unit+' · '+fmtQ(y.qty)+' left');
+  render();
+}
+async function setPhoto(id,file){
+  try{const url=await shrink(file,240,.72);const x={...byId(id),photo:url};put('items',x);detail(id);render()}catch(e){toast('Could not read that photo')}
+}
+function loadImg(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file);const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=u})}
+async function shrink(file,max,q){const i=await loadImg(file);const s=Math.min(1,max/Math.max(i.width,i.height));const c=document.createElement('canvas');c.width=Math.round(i.width*s);c.height=Math.round(i.height*s);c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',q)}
+
+/* ---------- Scanning ---------- */
+async function decode(file){
+  const img=await loadImg(file);const s=Math.min(1,1400/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  if('BarcodeDetector' in window){try{const r=await new BarcodeDetector().detect(c);if(r[0])return r[0].rawValue}catch(e){}}
+  if(window.ZXing){try{const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);const r=await new ZXing.BrowserMultiFormatReader(hints).decodeFromImageUrl(c.toDataURL('image/jpeg',.92));return r.getText()}catch(e){}}
+  return null;
+}
+function findCode(code){const c=String(code).trim().toUpperCase();return S.items.find(x=>(x.code||'').toUpperCase()===c)||S.items.find(x=>(x.part||'').toUpperCase()===c)}
+function scanResult(code,photoFile){
+  const out=$('scanres');const x=findCode(code||'');
+  if(!code){out.innerHTML='<div class="card"><b>No barcode found in that photo.</b><p class="note">Try again closer, flat on, with good light. Or type the code above.</p>'+(sample?'<button class="btn alt" id="askid">Ask Claude what this is</button>':'')+'</div>';if(sample&&photoFile)$('askid').onclick=()=>identify(photoFile);return}
+  if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px"><button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div></div>';
+    const draw=()=>{const q=$('linkq').value.toLowerCase();$('linkl').innerHTML=S.items.filter(i=>!q||i.name.toLowerCase().includes(q)).slice(0,6).map(i=>'<button class="row" data-link="'+esc(i.id)+'" data-code="'+esc(code)+'">'+icon(i)+'<span><div class="nm">'+esc(i.name)+'</div><div class="mt">'+esc(i.loc)+'</div></span><span class="q note">Link</span></button>').join('')};$('linkq').oninput=draw;draw();return}
+  const tool=x.kind==='tool';
+  let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(x.loc)+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(x.qty)+' '+esc(x.unit)+' on hand')+'</div></div></div>';
+  if(tool||scanMode==='tool'){h+=tool?(x.out?'<button class="btn blue" data-checkin="'+esc(x.id)+'" data-quick="1">Check in to '+esc(x.loc)+'</button>':'<button class="btn blue" data-checkout="'+esc(x.id)+'" data-quick="1">Check out to '+esc(pname($('who').value))+'</button>'):'<p class="note">This is a material, not a tool. Switch to Use stock or Receive.</p>'}
+  else h+='<div class="step"><button data-step="-1">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1">+</button><span class="note">'+esc(x.unit)+'</span></div><label class="note" style="display:block;margin-top:10px">Job<input id="d-job" value="'+esc(lastJob)+'"></label><div class="btns" style="margin-top:10px"><button class="btn blue" data-'+(scanMode==='add'?'add':'use')+'="'+esc(x.id)+'" data-quick="1">'+(scanMode==='add'?'Add to stock':'Use')+'</button><button class="btn alt" data-open="'+esc(x.id)+'">Details</button></div>';
+  out.innerHTML=h+'</div>';
+}
+async function identify(file){
+  const out=$('scanres');out.innerHTML='<div class="card">Asking Claude…</div>';
+  try{const cat=S.items.map(x=>({id:x.id,name:x.name,mfr:x.mfr,part:x.part}));
+    const r=await sample.json('This photo was taken in an electrical contractor\'s warehouse to identify an item. Read any barcode digits, part numbers or brand text, and pick the best match from this catalog: '+JSON.stringify(cat)+'\nReturn only JSON: {"id": catalog id or null, "seen": "what the label says, short", "confidence": "high"|"medium"|"low"}',{images:[file],modelTier:'default'});
+    if(r&&r.id&&byId(r.id)){scanResult(byId(r.id).code);$('scanres').insertAdjacentHTML('afterbegin','<p class="note">Claude matched this from the label ('+esc(r.seen||'')+', '+esc(r.confidence||'')+' confidence). Check it is right.</p>')}
+    else out.innerHTML='<div class="card"><b>Claude could not match it.</b><p class="note">It read: '+esc(r?.seen||'nothing useful')+'</p></div>'}
+  catch(e){out.innerHTML='<div class="card">Claude is not available right now ('+esc(e?.message||e?.code||'error')+').</div>'}
+}
+
+/* ---------- Job check ---------- */
+const SAMPLEJOB=`Hansen basement finish (sample list)
+14/2 NM-B - 3 rolls
+12/2 NM-B - 2 rolls
+1-gang old work box - 28
+15A TR duplex receptacle - 22
+20A GFCI - 3
+Single pole switch - 9
+3-way switch - 4
+6" LED wafer - 16
+4" LED wafer - 12
+20A AFCI breaker Homeline - 7
+Yellow wire nuts - 2 boxes
+Wago 3-port lever nuts - 3 boxes
+Decora plate 1-gang - 30
+Smoke/CO combo alarm - 4
+80 CFM bath exhaust fan - 2`;
+const norm=s=>s.toLowerCase().replace(/["”]/g,' in ').replace(/(\d)\s*a\b/g,'$1a ').replace(/([a-z0-9])-(?=[a-z])/g,'$1 ').replace(/[^a-z0-9/. ]+/g,' ').split(/\s+/).filter(w=>w&&!['of','the','and','boxes','ea','pcs','rolls','roll','in','x','with','for'].includes(w));
+function localMatch(text){
+  return text.split(/\n/).map(t=>t.trim()).filter(t=>t&&/\d/.test(t)&&!/sample list/i.test(t)).map(line=>{
+    const m=line.match(/[-–:x×]\s*(\d+(?:\.\d+)?)\s*[a-z]*\s*$/i)||line.match(/^\s*(\d+(?:\.\d+)?)\s*x?\s+/i);
+    const qty=m?parseFloat(m[1]):1;const words=norm(m?line.replace(m[0],' '):line);
+    let best=null,bs=0;for(const it of S.items){const iw=norm(it.name+' '+it.part+' '+it.mfr);let s=0;for(const w of words)if(iw.includes(w))s+=/\d/.test(w)?2:1;s=s/Math.max(3,words.length);if(s>bs){bs=s;best=it}}
+    return {text:line,qty,id:bs>=.5?best.id:null,note:bs>=.5&&bs<.75?'loose match, check it':''}});
+}
+async function runJob(){
+  const text=$('jobtext').value;const job=$('jobname').value.trim();
+  $('jobout').innerHTML='<div class="card">Checking…</div>';let lines,eng;
+  if(sample){try{const cat=S.items.filter(x=>x.kind==='material').map(x=>({id:x.id,name:x.name,part:x.part,unit:x.unit}));
+      const r=await sample.json('You match an electrical contractor\'s job material list to their warehouse catalog.\nCatalog: '+JSON.stringify(cat)+'\nJob list:\n'+text+'\nFor each material line (skip headings), return {"text": the line, "qty": quantity in the catalog item\'s unit (convert feet to rolls or sticks using the length in the item name, round up), "id": best catalog id or null if they do not stock it, "note": short note on any conversion or doubt, else ""}. Return only JSON: {"lines":[...]}',{modelTier:'default'});
+      if(r&&Array.isArray(r.lines)){lines=r.lines;eng='Matched by Claude. Check the notes on converted lines.'}}catch(e){eng='Claude was not available here, so lines were matched by keyword.'}}
+  if(!lines){lines=localMatch(text);eng=eng||'Matched by keyword. Inside Claude, Claude reads messy lists and converts feet to rolls.'}
+  $('jobeng').textContent=eng;
+  const R=lines.map(l=>{const it=l.id&&byId(l.id);const qty=Math.max(0,Number(l.qty)||0);if(!it)return {...l,qty,st:'none'};const have=it.qty;return {...l,qty,it,have,st:have>=qty?(have-qty<=it.min?'tight':'ok'):'short'}});
+  const c=k=>R.filter(r=>r.st===k).length;
+  const lab={ok:['In stock','grey'],tight:['In stock, low after','blue'],short:['Short','red'],none:['Not stocked','red']};
+  R.sort((a,b)=>['short','none','tight','ok'].indexOf(a.st)-['short','none','tight','ok'].indexOf(b.st));
+  $('jobout').innerHTML='<div class="figs"><div class="fig"><b>'+R.length+'</b><span>lines</span></div><div class="fig"><b>'+(c('ok')+c('tight'))+'</b><span>covered</span></div><div class="fig red"><b>'+c('short')+'</b><span>short</span></div><div class="fig red"><b>'+c('none')+'</b><span>not stocked</span></div></div>'
+    +(c('short')?'<div class="btns" style="margin-bottom:8px"><button class="btn blue" id="addshort">Add shortages to reorder list</button></div>':'')
+    +R.map(r=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div><div class="mt">'+(r.it?esc(r.it.loc)+' · from "'+esc(r.text)+'"':'Not in inventory')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="nums"><span class="tag '+lab[r.st][1]+'">'+lab[r.st][0]+'</span><div class="note">need '+fmtQ(r.qty)+(r.it?' · have '+fmtQ(r.have)+' '+esc(r.it.unit):'')+'</div></div></div>').join('');
+  if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
+}
+
+/* ---------- Setup ---------- */
+function renderSetup(){
+  $('setupout').innerHTML='<h2 class="sect">People</h2><div class="chips" style="flex-wrap:wrap">'+S.people.map(p=>'<span class="chip">'+esc(p.name)+' <button style="border:0;background:none;font-size:18px" data-delp="'+esc(p.id)+'" aria-label="Remove">×</button></span>').join('')+'</div><div class="search"><input id="newp" placeholder="Add a person"><button class="btn" id="addp">Add</button></div>'
+  +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!SHELVES.includes(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
+  +'<h2 class="sect">Recent activity</h2><div class="hist">'+S.log.slice(0,25).map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+esc(l.act)+' '+(l.act==='out'||l.act==='in'?'':fmtQ(l.qty)+' ')+esc(l.item)+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join('')+'</div>'
+  +'<h2 class="sect">Data</h2><p class="note">'+(shared?'This copy is using the shared database: everyone with access sees the same stock, live.':'Everything is saved in this browser only. Other phones will not see these changes yet.')+'</p><div class="btns"><button class="btn alt" id="copyjson">Copy all data (JSON)</button>'+(shared?'':'<button class="btn alt" id="reset">Reset to sample data</button>')+'</div>'
+  +'<h2 class="sect">Where this goes next</h2><div class="prose"><p>This prototype keeps every change in one small storage layer (items, people, locations and an activity log), so it can move to a real database without redesigning the screens.</p><ul><li><b>Recommended:</b> Supabase (hosted Postgres) with a login for each of the ~10 staff, photo storage, and live updates so every phone sees the same counts. The free tier likely covers a shop this size; the paid tier is about $25 a month.</li><li>Host the app as a web app people add to their iPhone home screen. Outside this preview it can use the live camera for point-and-scan barcode reading.</li><li>Add tables for stock per location (so one item can live on a shelf and on three trucks) and for purchase orders.</li></ul></div>';
+}
+
+/* ---------- Routing and events ---------- */
+const VIEWS=['stock','tools','scan','reorder','job','setup'];
+function view(){return VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'stock'}
+function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===v));
+  if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();badges();
+  $('mode').textContent='Inventory · '+(shared?'shared, live':'saved on this device')}
+addEventListener('hashchange',()=>{render();scrollTo(0,0)});
+
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,[data-go]');if(!t)return;const d=t.dataset;
+  if(d.act==='close')return closeSheet();
+  if(d.go){location.hash=d.go;return}
+  if('shelf' in d){F.loc=F.loc===d.shelf?'':d.shelf;if(!d.shelf)F.loc='';renderStock();if(F.loc&&innerWidth<900)$('q').scrollIntoView({behavior:'smooth'});return}
+  if('cat' in d){F.cat=d.cat;renderStock();return}
+  if(d.open)return detail(d.open);
+  if(d.act==='new')return editForm(null,'material');
+  if(d.act==='newtool')return editForm(null,'tool');
+  if(d.edit)return editForm(d.edit);
+  if('save' in d)return saveForm(d.save,d.kind);
+  if(d.del){t.textContent==='Tap again to delete'?(del('items',d.del),closeSheet(),render(),toast('Deleted')):(t.textContent='Tap again to delete');return}
+  if(d.step){const i=$('d-n');i.value=Math.max(0,(parseFloat(i.value)||0)+Number(d.step));return}
+  const n=()=>Math.max(0,parseFloat(($('d-n')||{}).value)||0), job=()=>(($('d-job')||{}).value||'').trim();
+  if(d.use){change(d.use,'use',n(),job());d.quick?scanResult(byId(d.use).code):detail(d.use);return}
+  if(d.add){change(d.add,'add',n(),job());d.quick?scanResult(byId(d.add).code):detail(d.add);return}
+  if(d.count){change(d.count,'adjust',n(),'');detail(d.count);return}
+  if(d.checkout){const x=byId(d.checkout);const who=($('d-who')||$('who')).value;const jb=job()||lastJob;put('items',{...x,out:{who,since:Date.now(),job:jb}});log(x,'out',1,jb);toast(x.name+' checked out to '+pname(who));render();d.quick?scanResult(x.code):detail(x.id);return}
+  if(d.checkin){const x=byId(d.checkin);const loc=($('d-loc')||{}).value||x.loc;put('items',{...x,out:null,loc});log(x,'in',1,'');toast(x.name+' checked in to '+loc);render();d.quick?scanResult(x.code):detail(x.id);return}
+  if(d.toorder){const x=byId(d.toorder);put('items',{...x,reorderQty:Math.max(1,Math.ceil(x.par-x.qty))});render();toast('Added to the reorder list');return}
+  if(d.ordered){const x=byId(d.ordered);const q=parseFloat($('rq-'+x.id).value)||0;if(!q)return;put('items',{...x,onOrder:q,reorderQty:0});log(x,'order',q,'');render();toast('Marked '+fmtQ(q)+' '+x.unit+' as ordered');return}
+  if(d.recv){const x=byId(d.recv);change(x.id,'recv',x.onOrder,'');return}
+  if(d.link){const x=byId(d.link);put('items',{...x,code:d.code});toast('Code linked to '+x.name);scanResult(d.code);return}
+  if(d.newcode)return editForm(null,scanMode==='tool'?'tool':'material',d.newcode);
+  if(d.delp){if(S.people.length>1){del('people',d.delp);renderWho();renderSetup()}return}
+  if(d.mode){scanMode=d.mode;document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b===t));$('scanres').innerHTML='';return}
+  if(t.id==='addp'){const v=$('newp').value.trim();if(v){put('people',{id:uid('p'),name:v});renderWho();renderSetup()}return}
+  if(t.id==='addl'){const v=$('newl').value.trim();if(v&&!S.locs.includes(v)){S.locs.push(v);if(shared)shared.doc('meta/locs').set({list:S.locs}).catch(()=>{});saveLocal();renderSetup()}return}
+  if(t.id==='reset'){if(t.textContent!=='Tap again to reset'){t.textContent='Tap again to reset';return}S=seed();saveLocal();renderWho();render();toast('Sample data restored');return}
+  if(t.id==='copyjson'){navigator.clipboard?.writeText(JSON.stringify(S,null,1)).then(()=>toast('Copied'),()=>toast('Copy was blocked here'));return}
+  if(t.id==='copyorder'){const txt=orderText();navigator.clipboard?.writeText(txt).then(()=>toast('Order copied. Paste it into an email or text.'),()=>toast('Copy was blocked here'));return}
+  if(t.id==='seeddb'){seedShared(t);return}
+});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.photo&&t.files[0])setPhoto(t.dataset.photo,t.files[0])});
+$('who').onchange=()=>{try{localStorage.setItem(meKey,$('who').value)}catch(e){}};
+$('q').oninput=e=>{F.q=e.target.value;renderStock()};
+$('codego').onclick=()=>{const v=$('code').value.trim();if(v)scanResult(v)};
+$('code').onkeydown=e=>{if(e.key==='Enter')$('codego').click()};
+$('cam').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('scanres').innerHTML='<div class="card">Reading the code…</div>';const code=await decode(f).catch(()=>null);scanResult(code,f);e.target.value=''};
+$('jobgo').onclick=runJob;
+$('jobfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  if(f.type.startsWith('image/')){if(!sample){toast('Reading a photo of a list needs Claude, which is not available here');return}$('jobout').innerHTML='<div class="card">Reading the photo…</div>';try{const r=await sample('Transcribe this electrical material list as plain lines, one item per line, "description - quantity unit". Text only.',{images:[f],modelTier:'default'});$('jobtext').value=r.text;runJob()}catch(err){$('jobout').innerHTML='<div class="card">Could not read the photo.</div>'}}
+  else{$('jobtext').value=await f.text();runJob()}e.target.value=''};
+$('jobtext').value=SAMPLEJOB;
+addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+/* ---------- Claude and the shared database light up when available ---------- */
+let sample=null;
+async function boot(){
+  const use=n=>window.claude?.use?Promise.race([window.claude.use(n),new Promise(r=>setTimeout(()=>r(null),10000))]).catch(()=>null):Promise.resolve(null);
+  sample=await use('sample');
+  $('jobeng').textContent=sample?'Claude will match the list, including messy or handwritten ones.':'';
+  const db=await use('db');if(!db)return;
+  try{const snap=await db.collection('items').get();
+    if(!snap.docs.length){if(!snap.metadata||snap.metadata.fromCache===false)$('banner').innerHTML='<div class="banner"><b>A shared database is available.</b> Start it with this sample inventory so everyone sees the same stock? <div class="btns" style="margin-top:8px"><button class="btn sm blue" id="seeddb">Start shared inventory</button></div></div>';return}
+    goShared(db)}catch(e){}
+}
+async function seedShared(btn){const db=await window.claude.use('db');btn.disabled=true;btn.textContent='Copying…';
+  try{for(const c of ['items','people'])for(const o of S[c])await db.collection(c).doc(o.id).set(JSON.parse(JSON.stringify(o)));await db.doc('meta/locs').set({list:S.locs});$('banner').innerHTML='';goShared(db);toast('Shared inventory started')}catch(e){btn.textContent='Could not write: '+(e?.message||'refused')}}
+function goShared(db){shared=db;
+  db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>({...d.data()}));render()},()=>{});
+  db.collection('people').onSnapshot(s=>{if(s.docs.length){S.people=s.docs.map(d=>({...d.data()}));renderWho()}},()=>{});
+  db.collection('log').orderBy('ts','desc').limit(300).onSnapshot(s=>{S.log=s.docs.map(d=>({...d.data()}));if(view()==='setup')renderSetup()},()=>{});
+  db.doc('meta/locs').onSnapshot(s=>{if(s.exists&&Array.isArray(s.data().list))S.locs=[...s.data().list];render()},()=>{});
+  render();
+}
+
+renderWho();render();
+addEventListener('load',()=>{if(view()==='stock')renderStock()});
+boot();
+}
+</script>
+</body>
+</html>
