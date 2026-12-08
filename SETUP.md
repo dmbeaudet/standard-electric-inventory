@@ -48,6 +48,24 @@ Plan on about 30 minutes. Do the steps in order.
 3. The first person sees **Start shared inventory**. Tap it to load the sample data, then edit it to match the shop (or ask Claude to import a real spreadsheet).
 4. Tool NFC tag links now use the new address. Copy them from **Setup > Copy all tool tag links**.
 
+## 5. Face ID sign-in (optional)
+
+Face ID (or Touch ID) is an extra way to sign in. The email link keeps working for everyone.
+
+1. In Supabase, open **Authentication → Passkeys** (it may be under Sign In / Providers) and switch passkeys on.
+2. Fill in:
+   - **Display name:** `Standard Electric Inventory`
+   - **Relying Party ID:** the site's bare host name, with no `https://` and no path, for example `standard-electric-inventory.vercel.app`.
+   - **Origins:** the full web address, for example `https://standard-electric-inventory.vercel.app`.
+3. Save.
+4. Each person signs in once with the email link, then taps **Turn on Face ID** (on the banner, or in Setup). After that they tap **Sign in with Face ID**.
+
+Passkeys are saved in iCloud Keychain, so they follow a person to their other Apple devices.
+
+If you later move the app to its own domain (for example `inventory.standardelectric.com`), the Relying Party ID changes and everyone has to turn Face ID on again. Pick the final address before rolling it out to the crew if you can.
+
+Supabase marks passkeys as experimental, so the details may change.
+
 ## Notes
 
 - The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.

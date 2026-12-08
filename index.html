@@ -750,15 +750,38 @@ async function bootStandalone(){
   standalone=true;
   if(navigator.mediaDevices?.getUserMedia){$('livebox').hidden=false;$('livenote').textContent='Point the live camera at a barcode or QR label, or take a still photo if the label is hard to read.'}
   try{if(!window.supabase)await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.0/dist/umd/supabase.js')}catch(e){toast('Could not load the database library');return}
-  sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey);
+  sb=window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{experimental:{passkey:true}}});
   if(cfg.claude)sample=makeSample();
   $('jobeng').textContent=sample?'Claude will match the list, including messy or handwritten ones.':'';
   const {data}=await sb.auth.getSession();
   sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')showLogin()});
   if(data.session)startCloud(data.session);else showLogin();
 }
+/* Face ID / Touch ID: Supabase passkeys (optional extra next to the email link) */
+const pkKey='se-passkey';
+const canPasskey=()=>!!(window.PublicKeyCredential&&navigator.credentials&&sb?.auth?.registerPasskey);
+const hasPasskey=()=>{try{return localStorage.getItem(pkKey)==='1'}catch(e){return false}};
+const setPk=v=>{try{v?localStorage.setItem(pkKey,'1'):localStorage.removeItem(pkKey)}catch(e){}};
+function pkErr(e,fallback){const m=(e?.message||'')+' '+(e?.name||'')+' '+(e?.code||'');
+  if(/NotAllowed|cancel|abort/i.test(m))return 'Face ID was cancelled. Try again, or use the email link.';
+  if(/passkey.*(disabled|not enabled)|not enabled|404|not found/i.test(m))return 'Face ID is not switched on for this app yet. The office needs to turn on Passkeys in Supabase (see SETUP.md). Use the email link for now.';
+  if(/InvalidState|already/i.test(m))return 'This phone already has Face ID set up for this app.';
+  return fallback+(e?.message?' ('+e.message+')':'')}
+async function addPasskey(btn){if(btn)btn.disabled=true;
+  try{const {error}=await sb.auth.registerPasskey();if(error)throw error;setPk(true);try{localStorage.removeItem(pkKey+'-skip')}catch(e){}$('banner').innerHTML='';toast('Face ID is on. Next time, tap Sign in with Face ID.');if($('pklist'))renderSetup()}
+  catch(e){toast(pkErr(e,'Could not turn on Face ID.'))}
+  if(btn)btn.disabled=false}
+async function listPasskeys(){const el=$('pklist');if(!el)return;
+  try{const {data,error}=await sb.auth.passkey.list();if(error)throw error;const L=Array.isArray(data)?data:(data?.passkeys||[]);
+    el.innerHTML=L.length?L.map(k=>'<div><span><b>'+esc(k.friendly_name||'Passkey')+'</b> added '+esc(new Date(k.created_at).toLocaleDateString())+(k.last_used_at?' · last used '+ago(Date.parse(k.last_used_at)):'')+'</span><button class="btn sm alt" data-pkdel="'+esc(k.id)+'">Remove</button></div>').join(''):'<div><span>No Face ID set up yet for your account.</span></div>';
+    if(!L.length)setPk(false)}
+  catch(e){el.innerHTML='<div><span>'+esc(pkErr(e,'Could not load your Face ID list.'))+'</span></div>'}}
 function showLogin(msg){
-  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll send you a sign-in link. Open the email on this phone and tap Sign in.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a sign-in link</button></div><p class="note" id="lg-msg"></p>');
+  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll send you a sign-in link. Open the email on this phone and tap Sign in.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a sign-in link</button></div>'+(canPasskey()?'<div class="btns" style="margin-top:8px"><button class="btn '+(hasPasskey()?'blue':'alt')+'" id="lg-pk">Sign in with Face ID</button></div>':'')+'<p class="note" id="lg-msg"></p>');
+  if($('lg-pk'))$('lg-pk').onclick=async()=>{$('lg-pk').disabled=true;$('lg-msg').textContent='';
+    try{const {data,error}=await sb.auth.signInWithPasskey();if(error)throw error;if(!data?.session)throw new Error('no session');setPk(true);startCloud(data.session)}
+    catch(e){$('lg-msg').textContent=pkErr(e,'Face ID sign-in did not work. Sign in with the email link, then turn on Face ID in Setup.')}
+    $('lg-pk').disabled=false};
   $('pn').querySelector('.x').hidden=true;$('sheet').querySelector('.bk').removeAttribute('data-act');
   let sent=false;
   $('lg-go').onclick=async()=>{const email=$('lg-email').value.trim().toLowerCase();if(!email)return;$('lg-go').disabled=true;
@@ -776,6 +799,8 @@ async function startCloud(session){
   for(const t of TABLES){const {data,error}=await (t==='log'?sb.from(t).select('id,data').order('updated_at',{ascending:false}).limit(300):sb.from(t).select('id,data'));if(error){toast('Could not load '+t+': '+error.message);return}got[t]=data.map(r=>r.data)}
   if(!got.items.length){$('banner').innerHTML='<div class="banner"><b>The shared database is empty.</b> Start it with this sample inventory, then edit it to match the shop? <div class="btns" style="margin-top:8px"><button class="btn sm blue" id="seeddb">Start shared inventory</button></div></div>';return}
   applyCloud(got);
+  let skip=false;try{skip=!!localStorage.getItem(pkKey+'-skip')}catch(e){}
+  if(canPasskey()&&!hasPasskey()&&!skip)$('banner').innerHTML='<div class="banner"><b>Sign in faster with Face ID?</b> Set it up once on this phone and skip the email next time. <div class="btns" style="margin-top:8px"><button class="btn sm blue" id="pkon">Turn on Face ID</button><button class="btn sm alt" id="pkskip">Not now</button></div></div>';
   const {data:st}=await sb.from('staff').select('name').eq('email',email).maybeSingle();
   const p=st?.name&&S.people.find(x=>x.name.toLowerCase()===st.name.toLowerCase());if(p){$('who').value=p.id;try{localStorage.setItem(meKey,p.id)}catch(e){}}
 }
@@ -932,8 +957,10 @@ function renderSetup(){
   +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!SHELVES.includes(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
   +'<h2 class="sect">Suppliers</h2><p class="note">Change a supplier name on every item at once.</p><div class="form"><label>Change<select id="rv-from">'+[...new Set(S.items.filter(x=>x.kind==='material').map(x=>x.vendor||''))].map(v=>'<option value="'+esc(v)+'">'+esc(v||'(none)')+'</option>').join('')+'</select></label><label>To<input id="rv-to" value="CED Bozeman"></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" id="renv">Change supplier</button></div>'
   +'<h2 class="sect">Recent activity</h2><div class="hist">'+S.log.slice(0,25).map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+esc(l.act)+' '+(l.act==='out'||l.act==='in'?'':fmtQ(l.qty)+' ')+esc(l.item)+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join('')+'</div>'
+  +(standalone&&sb&&shared?'<h2 class="sect">Face ID</h2><p class="note">'+(canPasskey()?'Sign in with Face ID or Touch ID instead of waiting for an email. Set it up once on each phone. The email link always still works.':'This browser cannot use Face ID sign-in. Use Safari on iPhone.')+'</p>'+(canPasskey()?'<div class="hist" id="pklist"><div><span>Loading…</span></div></div><div class="btns" style="margin-top:8px"><button class="btn alt" id="pkon">'+(hasPasskey()?'Set up Face ID again on this phone':'Turn on Face ID for this phone')+'</button></div>':''):'')
   +'<h2 class="sect">Data</h2><p class="note">'+(shared?'This copy is using the shared database: everyone signed in sees the same stock, live.':'Everything is saved in this browser only. Other phones will not see these changes yet.')+'</p><div class="btns"><button class="btn alt" id="copyjson">Copy all data (JSON)</button>'+(shared?'':'<button class="btn alt" id="reset">Reset to sample data</button>')+(standalone&&sb?'<button class="btn alt" id="signout">Sign out</button>':'')+'</div>'
   +'<h2 class="sect">Where this goes next</h2><div class="prose"><p>This prototype keeps every change in one small storage layer (items, people, locations and an activity log), so it can move to a real database without redesigning the screens.</p><ul><li><b>Recommended:</b> Supabase (hosted Postgres) with a login for each of the ~10 staff, photo storage, and live updates so every phone sees the same counts. The free tier likely covers a shop this size; the paid tier is about $25 a month.</li><li>Host the app as a web app people add to their iPhone home screen. Outside this preview it can use the live camera for point-and-scan barcode reading.</li><li>Add tables for stock per location (so one item can live on a shelf and on three trucks) and for purchase orders.</li></ul></div>';
+  listPasskeys();
 }
 
 /* ---------- Routing and events ---------- */
@@ -993,6 +1020,9 @@ document.addEventListener('click',e=>{
   if(t.id==='jobxlsx'){jobXlsx(t);return}
   if(t.id==='seeddb'){standalone?seedCloud(t):seedShared(t);return}
   if(t.id==='signout'){sb&&sb.auth.signOut();return}
+  if(t.id==='pkon'){addPasskey(t);return}
+  if(t.id==='pkskip'){try{localStorage.setItem(pkKey+'-skip','1')}catch(e){}$('banner').innerHTML='';toast('You can turn on Face ID later in Setup.');return}
+  if(t.dataset.pkdel){t.disabled=true;sb.auth.passkey.delete({passkeyId:t.dataset.pkdel}).then(({error})=>{if(error)toast(pkErr(error,'Could not remove it.'));else toast('Face ID removed');listPasskeys()});return}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.photo&&t.files[0])setPhoto(t.dataset.photo,t.files[0])});
 $('who').onchange=()=>{try{localStorage.setItem(meKey,$('who').value)}catch(e){}};
