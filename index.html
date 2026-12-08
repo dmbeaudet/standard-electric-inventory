@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Standard Electric Inventory</title>
-<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list, or upload electrical plan sheets for a device takeoff, to compare it against what is on hand. The shelf map is drawn like a two-column breaker panel.">
+<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list, or upload electrical plan sheets for a device takeoff, to compare it against what is on hand, with a PDF summary, risk assessment, code check and Excel quote workbook. The shelf map is drawn like a two-column breaker panel.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -255,9 +255,11 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
       <input type="file" id="planfile" accept="image/*,application/pdf,.pdf" multiple>
     </label>
     <div id="sheets" class="thumbs"></div>
+    <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="codechk" checked style="width:22px;min-height:22px;margin:0"> Also check the plan against the 2023 NEC as adopted in Montana</label>
     <div class="btns" style="margin-top:10px"><button class="btn blue" id="plango">Count devices with Claude</button></div>
     <p class="note" id="planmsg"></p>
     <div id="planrooms"></div>
+    <div id="codeout"></div>
     <h2 class="sect">Device and breaker counts</h2>
     <p class="note" style="margin-top:-4px">Check these against the plan and fix anything that's off. You can also type counts in by hand.</p>
     <div id="devtable"></div>
@@ -343,7 +345,7 @@ const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const day=86400000;
 
 function seed(){
-  const V1='Crescent Electric',V2='CED',V3='Grainger';
+  const V1='CED Bozeman',V2='CED Bozeman',V3='CED Bozeman';
   const m=(id,name,cat,part,mfr,loc,qty,unit,min,par,vendor,cost)=>({id,kind:'material',name,cat,part,mfr,loc,qty,unit,min,par,vendor,cost,code:'SE'+id.slice(1),sheet:'',photo:'',onOrder:0,reorderQty:0,out:null});
   const items=[
   m('m1001','12 AWG THHN solid, black, 500 ft','Wire','THHN12SOLBK500','Southwire','Wire cage',3,'spool',2,6,V1,95),
@@ -401,8 +403,9 @@ function seed(){
   m('m1053','Surface raceway, 5 ft','Fittings','V500','Wiremold','A10',20,'ea',10,30,V1,6),
   m('m1054','In-use weatherproof cover, 1-gang','Boxes','WIU-1','TayMac','B9',14,'ea',10,30,V1,9),
   m('m1055','NEMA 14-50 receptacle','Devices','279','Leviton','B10',3,'ea',2,6,V1,16),
-  m('m1056','5/8 in x 8 ft ground rod','Misc','615880','Erico','Conduit rack',6,'ea',4,12,V2,22),
-  m('m1057','1/2 in EMT set-screw connector (truck stock)','Fittings','230-DC','Bridgeport','Truck 2',40,'ea',25,60,V2,.45)];
+  m('m1056','5/8 in x 8 ft ground rod','Misc','615880','Erico','Conduit rack',6,'ea',4,12,V2,22)];
+  const TR={m1004:[1,1,0],m1005:[0,1,1],m1012:[30,40,25],m1013:[20,30,0],m1021:[12,10,8],m1023:[20,15,10],m1025:[3,0,2],m1026:[10,8,0],m1034:[2,2,1],m1036:[1,1,0],m1048:[6,5,4]};
+  for(const it of items){const t=TR[it.id];it.trucks={};if(t)t.forEach((n,i)=>{if(n)it.trucks['Truck '+(i+1)]=n})}
   const T=(n,name,part,mfr,loc,out,tracker)=>({id:'t'+n,kind:'tool',nfc:true,tracker:tracker||'',name,cat:'Tools',part,mfr,loc,qty:1,unit:'ea',min:0,par:1,vendor:'',cost:0,code:'T-'+n,sheet:'',photo:'',onOrder:0,reorderQty:0,out});
   const o=(who,d,job)=>({who,since:Date.now()-d*day,job});
   items.push(
@@ -438,13 +441,17 @@ function put(coll,obj){ // one write path for every change
   saveLocal();
 }
 function del(coll,id){S[coll]=S[coll].filter(x=>x.id!==id);if(shared)shared.collection(coll).doc(id).delete().catch(()=>{});saveLocal()}
-function log(it,act,qty,job){const me=$('who').value;put('log',{id:uid('l'),ts:Date.now(),who:me,itemId:it.id,item:it.name,act,qty,job:job||''});S.log.sort((a,b)=>b.ts-a.ts)}
+function log(it,act,qty,job,from){const me=$('who').value;put('log',{id:uid('l'),ts:Date.now(),who:me,itemId:it.id,item:it.name,act,qty,job:job||'',from:from||''});S.log.sort((a,b)=>b.ts-a.ts)}
 
 S=loadLocal();
 const meKey='se-me';
 const pname=id=>(S.people.find(p=>p.id===id)||{}).name||'Someone';
 const byId=id=>S.items.find(x=>x.id===id);
-const isLow=it=>it.kind==='material'&&it.qty<=it.min;
+const truckList=()=>S.locs.filter(l=>/^truck/i.test(l));
+const tq=it=>Object.values(it.trucks||{}).reduce((a,b)=>a+(+b||0),0);
+const tot=it=>(+it.qty||0)+tq(it);
+const isLow=it=>it.kind==='material'&&tot(it)<=it.min;
+const codeKey=c=>{c=String(c||'').trim().toUpperCase();return /^0\d{12}$/.test(c)?c.slice(1):c};
 const needsOrder=it=>it.kind==='material'&&!it.onOrder&&(isLow(it)||it.reorderQty>0);
 const fmtQ=n=>Number.isInteger(n)?String(n):String(Math.round(n*100)/100);
 const money=n=>'$'+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -465,18 +472,18 @@ function renderStock(){
   // order A1,B1,A2,B2... so the panel reads like a breaker directory
   const b=$('brks');const kids=[...b.children];b.innerHTML='';for(let i=0;i<10;i++){b.appendChild(kids[i]);b.appendChild(kids[i+10])}
   const others=S.locs.filter(l=>!SHELVES.includes(l));
-  $('subp').innerHTML=others.map(l=>{const at=mats.filter(x=>x.loc===l);const low=at.filter(isLow).length;return '<button class="chip'+(F.loc===l?' on':'')+'" data-shelf="'+esc(l)+'">'+(low?'<i class="dot"></i>':'')+esc(l)+' · '+at.length+'</button>'}).join('');
+  $('subp').innerHTML=others.map(l=>{const at=mats.filter(x=>x.loc===l||(x.trucks&&x.trucks[l]>0));const low=at.filter(isLow).length;return '<button class="chip'+(F.loc===l?' on':'')+'" data-shelf="'+esc(l)+'">'+(low?'<i class="dot"></i>':'')+esc(l)+' · '+at.length+'</button>'}).join('');
   $('cats').innerHTML=['','Low'].concat(CATS).map(c=>'<button class="chip'+(F.cat===c?' on':'')+'" data-cat="'+esc(c)+'">'+(c||'All')+(c==='Low'?' ('+S.items.filter(isLow).length+')':'')+'</button>').join('');
   const q=F.q.toLowerCase().trim();
-  const rows=mats.filter(x=>(!F.loc||x.loc===F.loc)&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code).toLowerCase().includes(q)))
+  const rows=mats.filter(x=>(!F.loc||x.loc===F.loc||(x.trucks&&x.trucks[F.loc]>0))&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code).toLowerCase().includes(q)))
     .sort((a,b)=>(isLow(b)-isLow(a))||a.name.localeCompare(b.name));
   $('count').textContent=rows.length+' item'+(rows.length===1?'':'s')+(F.loc?' on '+F.loc:'')+(F.cat?' · '+F.cat:'');
   $('list').innerHTML=rows.length?rows.map(rowHtml).join(''):'<div class="empty">Nothing here. Try another shelf or clear the search.</div>';
 }
 function rowHtml(x){
   if(x.kind==='tool'){const o=x.out;return '<button class="row" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc(x.mfr+' '+x.part)+' · '+esc(x.code)+(x.nfc?' · NFC':'')+(x.tracker?' · '+esc(x.tracker):'')+'</div></span><span class="q">'+(o?'<span class="tag blue">'+esc(pname(o.who))+'</span><small>'+ago(o.since)+'</small>':'<span class="tag grey">In</span><small>'+esc(x.loc)+'</small>')+'</span></button>'}
-  const pct=Math.min(100,Math.round(x.qty/(x.par||1)*100));
-  return '<button class="row'+(isLow(x)?' low':'')+'" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc(x.loc)+' · '+esc(x.mfr+' '+x.part)+(x.onOrder?' · on order':'')+'</div></span><span class="q"><b>'+fmtQ(x.qty)+'</b><small>'+esc(x.unit)+' · min '+fmtQ(x.min)+'</small><div class="meter"><i style="width:'+pct+'%"></i></div></span></button>';
+  const T=tot(x),pct=Math.min(100,Math.round(T/(x.par||1)*100)),onT=F.loc&&x.trucks&&x.trucks[F.loc];
+  return '<button class="row'+(isLow(x)?' low':'')+'" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+(onT?esc(F.loc)+': '+fmtQ(onT)+' · ':'')+esc(x.loc)+(tq(x)&&!onT?' · trucks '+fmtQ(tq(x)):'')+' · '+esc(x.mfr+' '+x.part)+(x.onOrder?' · on order':'')+'</div></span><span class="q"><b>'+fmtQ(T)+'</b><small>'+esc(x.unit)+' · min '+fmtQ(x.min)+'</small><div class="meter"><i style="width:'+pct+'%"></i></div></span></button>';
 }
 
 function renderTools(){
@@ -489,17 +496,17 @@ function renderTools(){
 
 function renderReorder(){
   const need=S.items.filter(needsOrder);const on=S.items.filter(x=>x.kind==='material'&&x.onOrder>0);
-  const sug=x=>x.reorderQty||Math.max(1,Math.ceil(x.par-x.qty));
+  const sug=x=>x.reorderQty||Math.max(1,Math.ceil(x.par-tot(x)));
   const total=need.reduce((s,x)=>s+sug(x)*(x.cost||0),0);
   $('rofigs').innerHTML='<div class="fig red"><b>'+need.length+'</b><span>to order</span></div><div class="fig"><b>'+on.length+'</b><span>on order</span></div><div class="fig"><b>'+'$'+Math.round(total).toLocaleString()+'</b><span>est. cost</span></div>';
   const vendors=[...new Set(need.map(x=>x.vendor||'No vendor set'))].sort();
-  let h=vendors.map(v=>{const rs=need.filter(x=>(x.vendor||'No vendor set')===v);return '<div class="vendor"><span>'+esc(v)+'</span><span class="note">'+rs.length+' item'+(rs.length>1?'s':'')+'</span></div>'+rs.map(x=>'<div class="orow"><span><button class="nm" style="border:0;background:none;padding:0;text-align:left" data-open="'+esc(x.id)+'">'+esc(x.name)+'</button><div class="mt">'+esc(x.part)+' · have <b class="lowt">'+fmtQ(x.qty)+'</b> of min '+fmtQ(x.min)+(x.reorderQty?' · for a job':'')+'</div></span><input type="number" inputmode="decimal" min="0" id="rq-'+esc(x.id)+'" value="'+sug(x)+'" aria-label="Order quantity"><button class="btn sm" data-ordered="'+esc(x.id)+'">Ordered</button></div>').join('')}).join('');
+  let h=vendors.map(v=>{const rs=need.filter(x=>(x.vendor||'No vendor set')===v);return '<div class="vendor"><span>'+esc(v)+'</span><span class="note">'+rs.length+' item'+(rs.length>1?'s':'')+'</span></div>'+rs.map(x=>'<div class="orow"><span><button class="nm" style="border:0;background:none;padding:0;text-align:left" data-open="'+esc(x.id)+'">'+esc(x.name)+'</button><div class="mt">'+esc(x.part)+' · have <b class="lowt">'+fmtQ(tot(x))+'</b> of min '+fmtQ(x.min)+(x.reorderQty?' · for a job':'')+'</div></span><input type="number" inputmode="decimal" min="0" id="rq-'+esc(x.id)+'" value="'+sug(x)+'" aria-label="Order quantity"><button class="btn sm" data-ordered="'+esc(x.id)+'">Ordered</button></div>').join('')}).join('');
   if(!need.length)h='<div class="empty">Nothing is low right now.</div>';
   if(on.length)h+='<h2 class="sect">On order</h2>'+on.map(x=>'<div class="orow"><span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+fmtQ(x.onOrder)+' '+esc(x.unit)+' from '+esc(x.vendor||'vendor')+'</div></span><span></span><button class="btn sm blue" data-recv="'+esc(x.id)+'">Received</button></div>').join('');
   $('rolist').innerHTML=h;
 }
 function orderText(){const need=S.items.filter(needsOrder);const vs=[...new Set(need.map(x=>x.vendor||'No vendor set'))];
-  return vs.map(v=>'Standard Electric order: '+v+'\n'+need.filter(x=>(x.vendor||'No vendor set')===v).map(x=>{const q=($('rq-'+x.id)||{}).value||x.par-x.qty;return '- '+q+' '+x.unit+'  '+x.name+'  ('+x.mfr+' '+x.part+')'}).join('\n')).join('\n\n')}
+  return vs.map(v=>'Standard Electric order: '+v+'\n'+need.filter(x=>(x.vendor||'No vendor set')===v).map(x=>{const q=($('rq-'+x.id)||{}).value||Math.ceil(x.par-tot(x));return '- '+q+' '+x.unit+'  '+x.name+'  ('+x.mfr+' '+x.part+')'}).join('\n')).join('\n\n')}
 
 function badges(){const n=S.items.filter(needsOrder).length;const b=$('robadge');b.hidden=!n;b.textContent=n}
 
@@ -510,32 +517,35 @@ function qrSvg(text){try{if(!window.qrcode)return '';const q=qrcode(0,'M');q.add
 function detail(id){
   const x=byId(id);if(!x)return;const tool=x.kind==='tool';
   const hist=S.log.filter(l=>l.itemId===id).slice(0,8);
-  const actWord={use:'used',add:'added',out:'checked out',in:'checked in',adjust:'counted',order:'ordered',recv:'received'};
+  const actWord={move:'moved',use:'used',add:'added',out:'checked out',in:'checked in',adjust:'counted',order:'ordered',recv:'received'};
   const sheetUrl=x.sheet&&/^https:\/\//.test(x.sheet)?x.sheet:'https://www.google.com/search?q='+encodeURIComponent(x.mfr+' '+x.part+' spec sheet');
   let act;
   if(tool){
     act=x.out?'<p><span class="tag blue">Out</span> with <b>'+esc(pname(x.out.who))+'</b> since '+ago(x.out.since)+(x.out.job?' · '+esc(x.out.job):'')+'</p><div class="form"><label class="w">Return to<select id="d-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkin="'+esc(id)+'">Check in</button></div>'
       :'<p><span class="tag grey">In</span> at <b>'+esc(x.loc)+'</b></p><div class="form"><label>Who<select id="d-who">'+S.people.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===$('who').value?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Job<input id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkout="'+esc(id)+'">Check out</button></div>';
   }else{
-    act='<div style="display:flex;align-items:end;gap:16px;flex-wrap:wrap"><div><div class="big'+(isLow(x)?' lowt':'')+'">'+fmtQ(x.qty)+'</div><div class="note">'+esc(x.unit)+' on hand · min '+fmtQ(x.min)+' · full '+fmtQ(x.par)+'</div></div>'+(isLow(x)?'<span class="tag red">Low</span>':'')+(x.onOrder?'<span class="tag blue">'+fmtQ(x.onOrder)+' on order</span>':'')+'</div>'
+    const trs=truckList(),fromOpt=sel=>'<option value="">'+esc(x.loc)+' (warehouse)</option>'+trs.map(t=>'<option'+(t===sel?' selected':'')+'>'+esc(t)+'</option>').join('');const lastFrom=localStorage.getItem('se-from')||'';
+    act='<div style="display:flex;align-items:end;gap:16px;flex-wrap:wrap"><div><div class="big'+(isLow(x)?' lowt':'')+'">'+fmtQ(tot(x))+'</div><div class="note">'+esc(x.unit)+' on hand in all places · min '+fmtQ(x.min)+' · full '+fmtQ(x.par)+'</div></div>'+(isLow(x)?'<span class="tag red">Low</span>':'')+(x.onOrder?'<span class="tag blue">'+fmtQ(x.onOrder)+' on order</span>':'')+'</div>'
+     +'<div class="hist" style="margin-top:10px">'+[[x.loc+' (warehouse)',x.qty]].concat(trs.map(t=>[t,(x.trucks||{})[t]||0])).map(([l,n])=>'<div><span>'+esc(l)+'</span><span><b>'+fmtQ(n)+'</b> '+esc(x.unit)+'</span></div>').join('')+'</div>'
      +'<div class="card"><div class="step"><button data-step="-1" aria-label="Less">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1" aria-label="More">+</button><span class="note">'+esc(x.unit)+'</span></div>'
-     +'<label class="note" style="display:block;margin-top:10px">Job (optional)<input id="d-job" value="'+esc(lastJob)+'"></label>'
-     +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-use="'+esc(id)+'">Use</button><button class="btn alt" data-add="'+esc(id)+'">Add stock</button><button class="btn alt" data-count="'+esc(id)+'">Set count</button></div></div>';
+     +'<div class="form" style="margin-top:10px"><label>From or to<select id="d-from">'+fromOpt(lastFrom)+'</select></label><label>Job (optional)<input id="d-job" value="'+esc(lastJob)+'"></label></div>'
+     +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-use="'+esc(id)+'">Use</button><button class="btn alt" data-add="'+esc(id)+'">Add stock</button><button class="btn alt" data-count="'+esc(id)+'">Set count</button></div></div>'
+     +(trs.length?'<details><summary>Move stock between the warehouse and trucks</summary><div class="form" style="margin-top:8px"><label>How many<input id="mv-n" type="number" inputmode="decimal" value="1" min="0"></label><label>From<select id="mv-f">'+fromOpt('')+'</select></label><label class="w">To<select id="mv-t">'+fromOpt(trs[0])+'</select></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" data-move="'+esc(id)+'">Move</button></div></details>':'');
   }
   openSheet('<div class="dh">'+icon(x)+'<div><h2>'+esc(x.name)+'</h2><div class="mt">'+esc(x.mfr)+' '+esc(x.part)+'</div><div style="margin-top:6px"><span class="tag grey">'+esc(x.loc)+'</span> <span class="tag grey">'+esc(x.cat)+'</span></div></div></div>'+act
    +(tool?'<div class="card"><b class="cond" style="font-size:20px">Tag and tracker</b><p class="note" style="margin:4px 0 8px">'+(x.nfc?'NFC tag on the tool. ':'No NFC tag yet. ')+'Write this link to an on-metal NFC sticker (free NFC Tools app: Write, Add a record, URL) and stick it on the tool:</p><div style="font-size:14px;overflow-wrap:anywhere;background:var(--steel);padding:8px 10px;border-radius:8px">'+esc(tagLink(x))+'</div><div class="btns" style="margin-top:8px"><button class="btn sm alt" data-copylink="'+esc(id)+'">Copy tag link</button>'+(x.nfc?'':'<button class="btn sm alt" data-nfcdone="'+esc(id)+'">Mark tag installed</button>')+'</div><p class="note" style="margin:10px 0 0">'+(x.tracker?'Tracker: <b>'+esc(x.tracker)+'</b>. For its live location, open '+(x.tracker==='AirTag'?'Find My':x.tracker==='ONE-KEY'?'the Milwaukee ONE-KEY app':'the Tile app')+'. This app shows only where it was last checked in or out.':'No tracker. Add one in Edit details if this tool is costly or tends to go missing.')+'</p></div>':'')
-   +'<div class="kv"><div><span>Code</span><b>'+esc(x.code||'none')+'</b></div>'+(tool?'':'<div><span>Vendor</span><b>'+esc(x.vendor||'not set')+'</b></div><div><span>Unit cost</span><b>'+(x.cost?money(x.cost):'not set')+'</b></div><div><span>Value on hand</span><b>'+(x.cost?money(x.cost*x.qty):'–')+'</b></div>')+'</div>'
+   +'<div class="kv"><div><span>Code</span><b>'+esc(x.code||'none')+'</b></div>'+(tool?'':'<div><span>Vendor</span><b>'+esc(x.vendor||'not set')+'</b></div><div><span>Unit cost</span><b>'+(x.cost?money(x.cost):'not set')+'</b></div><div><span>Value on hand</span><b>'+(x.cost?money(x.cost*tot(x)):'–')+'</b></div>')+'</div>'
    +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+(x.code&&window.qrcode?'<div class="qr" aria-label="QR label">'+qrSvg(x.code)+'</div>':'')+'<div class="btns" style="flex-direction:column;align-items:stretch;flex:1"><a class="btn alt" href="'+esc(sheetUrl)+'" target="_blank" rel="noopener">'+(x.sheet?'Data sheet':'Find data sheet')+'</a><label class="btn alt" for="d-photo">'+(x.photo?'Replace photo':'Add photo')+'</label><input type="file" id="d-photo" accept="image/*" hidden data-photo="'+esc(id)+'">'+(tool?'':'<button class="btn alt" data-toorder="'+esc(id)+'">Add to reorder list</button>')+'<button class="btn alt" data-edit="'+esc(id)+'">Edit details</button></div></div>'
    +'<h3 class="sect" style="font-size:19px">Recent activity</h3><div class="hist">'+(hist.length?hist.map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+(actWord[l.act]||l.act)+(l.act==='out'||l.act==='in'?'':' '+fmtQ(l.qty))+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join(''):'<div><span class="note">No activity yet</span></div>')+'</div>');
 }
-function editForm(id,kind,code){
-  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:kind==='tool'?'Tool crib':'A1',qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null};
+function editForm(id,kind,code,pre){
+  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:kind==='tool'?'Tool crib':'A1',qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null,...(pre||{})};
   const f=(k,l,t,w)=>'<label'+(w?' class="w"':'')+'>'+l+'<input id="e-'+k+'" type="'+(t||'text')+'"'+(t==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(x[k])+'"></label>';
   openSheet('<h2 style="font-size:28px;margin-bottom:12px">'+(id?'Edit item':'New '+(x.kind==='tool'?'tool':'item'))+'</h2><div class="form">'+f('name','Name','text',1)
    +'<label>Category<select id="e-cat">'+CATS.map(c=>'<option'+(c===x.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></label><label>Location<select id="e-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'
    +f('mfr','Manufacturer')+f('part','Part number')+(x.kind==='tool'?'':f('qty','On hand','number')+f('unit','Unit (ea, box, roll, stick, ft)')+f('min','Reorder at (min)','number')+f('par','Order up to (full)','number')+f('vendor','Vendor')+f('cost','Unit cost $','number'))
    +(x.kind==='tool'?'<label>NFC tag on tool<select id="e-nfc"><option value="0">Not yet</option><option value="1"'+(x.nfc?' selected':'')+'>Installed</option></select></label><label>Tracker<select id="e-tracker">'+TRACKERS.map(t=>'<option value="'+t+'"'+(t===(x.tracker||'')?' selected':'')+'>'+(t||'None')+'</option>').join('')+'</select></label>':'')
-   +f('code','Barcode or label code','text',1)+f('sheet','Data sheet link (https://…)','url',1)+'</div>'
+   +f('code','UPC or label code','text',1)+f('sheet','Data sheet link (https://…)','url',1)+'</div>'
    +'<div class="btns" style="margin-top:14px"><button class="btn blue" data-save="'+esc(x.id)+'" data-kind="'+x.kind+'">Save</button>'+(id?'<button class="btn alt red" data-del="'+esc(id)+'">Delete</button>':'')+'</div>');
 }
 function saveForm(id,kind){
@@ -548,14 +558,17 @@ function saveForm(id,kind){
 }
 
 /* quantity changes, all through one place */
-function change(id,act,n,job){
-  const x=byId(id);if(!x)return;const before=x.qty;const y={...x};
-  if(act==='use')y.qty=Math.max(0,before-n);else if(act==='add'||act==='recv')y.qty=before+n;else if(act==='adjust')y.qty=n;
+function change(id,act,n,job,from){
+  const x=byId(id);if(!x)return;const before=tot(x);const y={...x,trucks:{...(x.trucks||{})}};
+  const get=()=>from?(+y.trucks[from]||0):(+y.qty||0),set=v=>{if(from)y.trucks[from]=v;else y.qty=v};
+  if(act==='use'){if(n>get()){toast('Only '+fmtQ(get())+' '+y.unit+' '+(from?'on '+from:'in the warehouse')+'. Pick where it came from.');return}set(get()-n)}
+  else if(act==='add'||act==='recv')set(get()+n);else if(act==='adjust')set(n);
+  if(from)try{localStorage.setItem('se-from',from)}catch(e){}
   if(act==='recv'){y.onOrder=0;y.reorderQty=0}
   if(job){lastJob=job;try{localStorage.setItem('se-job',job)}catch(e){}}
-  put('items',y);log(y,act,act==='adjust'?n:n,job);
-  if(act==='use'&&y.qty<=y.min&&before>y.min)toast(y.name+' is now low and is on the reorder list');
-  else toast((act==='use'?'Used ':act==='adjust'?'Count set to ':'Added ')+fmtQ(n)+' '+y.unit+' · '+fmtQ(y.qty)+' left');
+  put('items',y);log(y,act,n,job,from);
+  if(act==='use'&&tot(y)<=y.min&&before>y.min)toast(y.name+' is now low and is on the reorder list');
+  else toast((act==='use'?'Used ':act==='adjust'?'Count set to ':'Added ')+fmtQ(n)+' '+y.unit+' · '+fmtQ(get())+' left '+(from?'on '+from:'in the warehouse'));
   render();
 }
 async function setPhoto(id,file){
@@ -571,16 +584,16 @@ async function decode(file){
   if(window.ZXing){try{const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);const r=await new ZXing.BrowserMultiFormatReader(hints).decodeFromImageUrl(c.toDataURL('image/jpeg',.92));return r.getText()}catch(e){}}
   return null;
 }
-function findCode(code){const c=String(code).trim().toUpperCase();return S.items.find(x=>(x.code||'').toUpperCase()===c)||S.items.find(x=>(x.part||'').toUpperCase()===c)}
+function findCode(code){const c=codeKey(code);return S.items.find(x=>codeKey(x.code)===c)||S.items.find(x=>(x.part||'').toUpperCase()===c)}
 function scanResult(code,photoFile){
   const out=$('scanres');const x=findCode(code||'');
   if(!code){out.innerHTML='<div class="card"><b>No barcode found in that photo.</b><p class="note">Try again closer, flat on, with good light. Or type the code above.</p>'+(sample?'<button class="btn alt" id="askid">Ask Claude what this is</button>':'')+'</div>';if(sample&&photoFile)$('askid').onclick=()=>identify(photoFile);return}
-  if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px"><button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div></div>';
+  if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px">'+(standalone&&sb&&/^\d{8,14}$/.test(String(code).trim())?'<button class="btn blue" data-upc="'+esc(code)+'">Look up this UPC</button>':'')+'<button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div><p class="note" id="upcmsg"></p></div>';
     const draw=()=>{const q=$('linkq').value.toLowerCase();$('linkl').innerHTML=S.items.filter(i=>!q||i.name.toLowerCase().includes(q)).slice(0,6).map(i=>'<button class="row" data-link="'+esc(i.id)+'" data-code="'+esc(code)+'">'+icon(i)+'<span><div class="nm">'+esc(i.name)+'</div><div class="mt">'+esc(i.loc)+'</div></span><span class="q note">Link</span></button>').join('')};$('linkq').oninput=draw;draw();return}
   const tool=x.kind==='tool';
-  let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(x.loc)+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(x.qty)+' '+esc(x.unit)+' on hand')+'</div></div></div>';
+  let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(x.loc)+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(tot(x))+' '+esc(x.unit)+' on hand'+(tq(x)?' ('+fmtQ(x.qty)+' warehouse)':''))+'</div></div></div>';
   if(tool||scanMode==='tool'){h+=tool?(x.out?'<button class="btn blue" data-checkin="'+esc(x.id)+'" data-quick="1">Check in to '+esc(x.loc)+'</button>':'<button class="btn blue" data-checkout="'+esc(x.id)+'" data-quick="1">Check out to '+esc(pname($('who').value))+'</button>'):'<p class="note">This is a material, not a tool. Switch to Use stock or Receive.</p>'}
-  else h+='<div class="step"><button data-step="-1">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1">+</button><span class="note">'+esc(x.unit)+'</span></div><label class="note" style="display:block;margin-top:10px">Job<input id="d-job" value="'+esc(lastJob)+'"></label><div class="btns" style="margin-top:10px"><button class="btn blue" data-'+(scanMode==='add'?'add':'use')+'="'+esc(x.id)+'" data-quick="1">'+(scanMode==='add'?'Add to stock':'Use')+'</button><button class="btn alt" data-open="'+esc(x.id)+'">Details</button></div>';
+  else h+='<div class="step"><button data-step="-1">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1">+</button><span class="note">'+esc(x.unit)+'</span></div><div class="form" style="margin-top:10px"><label>From or to<select id="d-from"><option value="">Warehouse</option>'+truckList().map(t=>'<option'+(t===(localStorage.getItem('se-from')||'')?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Job<input id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-'+(scanMode==='add'?'add':'use')+'="'+esc(x.id)+'" data-quick="1">'+(scanMode==='add'?'Add to stock':'Use')+'</button><button class="btn alt" data-open="'+esc(x.id)+'">Details</button></div>';
   out.innerHTML=h+'</div>';
 }
 async function identify(file){
@@ -627,13 +640,14 @@ async function runJob(){
   $('jobeng').textContent=eng;showJob(lines);
 }
 function showJob(lines){const job=$('jobname').value.trim();
-  const R=lines.map(l=>{const it=l.id&&byId(l.id);const qty=Math.max(0,Number(l.qty)||0);if(!it)return {...l,qty,st:'none'};const have=it.qty;return {...l,qty,it,have,st:have>=qty?(have-qty<=it.min?'tight':'ok'):'short'}});
+  const R=lines.map(l=>{const it=l.id&&byId(l.id);const qty=Math.max(0,Number(l.qty)||0);if(!it)return {...l,qty,st:'none'};const have=tot(it);return {...l,qty,it,have,st:have>=qty?(have-qty<=it.min?'tight':'ok'):'short'}});
   const c=k=>R.filter(r=>r.st===k).length;
   const lab={ok:['In stock','grey'],tight:['In stock, low after','blue'],short:['Short','red'],none:['Not stocked','red']};
   R.sort((a,b)=>['short','none','tight','ok'].indexOf(a.st)-['short','none','tight','ok'].indexOf(b.st));
   $('jobout').innerHTML='<div class="figs"><div class="fig"><b>'+R.length+'</b><span>lines</span></div><div class="fig"><b>'+(c('ok')+c('tight'))+'</b><span>covered</span></div><div class="fig red"><b>'+c('short')+'</b><span>short</span></div><div class="fig red"><b>'+c('none')+'</b><span>not stocked</span></div></div>'
-    +(c('short')?'<div class="btns" style="margin-bottom:8px"><button class="btn blue" id="addshort">Add shortages to reorder list</button></div>':'')
-    +R.map(r=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div><div class="mt">'+(r.it?esc(r.it.loc)+' · from "'+esc(r.text)+'"':'Not in inventory')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="nums"><span class="tag '+lab[r.st][1]+'">'+lab[r.st][0]+'</span><div class="note">need '+fmtQ(r.qty)+(r.it?' · have '+fmtQ(r.have)+' '+esc(r.it.unit):'')+'</div></div></div>').join('');
+    +'<div class="btns" style="margin-bottom:8px">'+(c('short')?'<button class="btn blue" id="addshort">Add shortages to reorder list</button>':'')+'<button class="btn alt" id="jobpdf">Job summary PDF</button><button class="btn alt" id="jobxlsx">Excel for quoting</button></div><p class="note" id="exportmsg"></p>'
+    +R.map(r=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div><div class="mt">'+(r.it?esc(r.it.loc)+' · from "'+esc(r.text)+'"':'Not in inventory')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="nums"><span class="tag '+lab[r.st][1]+'">'+lab[r.st][0]+'</span><div class="note">need '+fmtQ(r.qty)+(r.it?' · have '+fmtQ(r.have)+' '+esc(r.it.unit)+(tq(r.it)?' ('+fmtQ(r.it.qty)+' in warehouse)':''):'')+'</div></div></div>').join('');
+  lastRes={job:job||'Job',R,when:new Date(),who:pname($('who').value),source:/from blueprint/.test($('jobtext').value)?'blueprint':'list',eng:$('jobeng').textContent,counts:{...counts},risk:null};lastRes.code=lastRes.source==='blueprint'?[...codeFindings]:[];
   if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
 }
 
@@ -675,14 +689,16 @@ async function countPlan(){
   if(!sample){$('planmsg').textContent='Reading a blueprint needs Claude, which is only available when this app is opened in Claude. You can still type the counts below.';return}
   $('plango').disabled=true;
   const keys=DEV.flatMap(g=>g[1]).map(([k,l])=>k+' = '+l).join('\n');
-  const rooms=[],notes=[],sh=[],conf=[];counts={};let failed=0;
+  const rooms=[],notes=[],sh=[],conf=[];counts={};codeFindings=[];let failed=0;const chk=$('codechk').checked;
+  const CODEI='\nAlso do a first-pass electrical code review of this sheet against the 2023 National Electrical Code (NFPA 70), which Montana enforces with state amendments (ARM 24.301). Typical residential checks: GFCI locations (210.8), AFCI coverage (210.12, noting Montana may amend it), receptacle spacing and countertop and required outlets (210.52), bathroom, laundry and small-appliance circuits (210.11), tamper-resistant receptacles (406.12), smoke and CO alarms, lighting outlets and switching (210.70), panel working clearance (110.26), and anything clearly off for its occupancy. Report only what this sheet shows or clearly omits; mark each as "likely issue" or "verify". Cite the NEC section. Do not claim the plan passes.';
+  const CODEQ='"code_findings":[{"finding":"short","where":"room or panel","severity":"likely issue"|"verify","nec":"e.g. 210.8(A)(6)","fix":"short"}],';
   try{
     for(let i=0;i<imgs.length;i++){
       $('planmsg').textContent='Claude is reading sheet '+(i+1)+' of '+imgs.length+'. Each takes up to a minute…';
-      let r;try{r=await sample.json('You are an experienced electrical estimator doing a device takeoff for an electrical contractor. The image is one sheet ('+imgs[i].name+') from a building plan set. If it is not an electrical sheet (power, lighting, or panel schedule), return all counts as 0 and say so in notes. Count each device symbol on this sheet, using the legend when there is one. Read the panel schedule for breakers if this sheet has one; otherwise leave breaker counts at 0.\nCount these keys:\n'+keys+'\nReturn only JSON: {"sheet":"sheet number and title","counts":{"key":number},"rooms":[{"room":"name","summary":"short list, e.g. 4 rec15, 1 gfci, 2 can6"}],"notes":["anything unclear or assumed, short"],"confidence":"high"|"medium"|"low"}',{images:[imgs[i].blob],modelTier:'complex'})}catch(e){failed++;if(e?.code==='not_granted'||e?.code==='http_401')throw e;continue}
+      let r;try{r=await sample.json('You are an experienced electrical estimator doing a device takeoff for an electrical contractor. The image is one sheet ('+imgs[i].name+') from a building plan set. If it is not an electrical sheet (power, lighting, or panel schedule), return all counts as 0 and say so in notes. Count each device symbol on this sheet, using the legend when there is one. Read the panel schedule for breakers if this sheet has one; otherwise leave breaker counts at 0.'+(chk?CODEI:'')+'\nCount these keys:\n'+keys+'\nReturn only JSON: {"sheet":"sheet number and title","counts":{"key":number},'+(chk?CODEQ:'')+'"rooms":[{"room":"name","summary":"short list, e.g. 4 rec15, 1 gfci, 2 can6"}],"notes":["anything unclear or assumed, short"],"confidence":"high"|"medium"|"low"}',{images:[imgs[i].blob],modelTier:'complex'})}catch(e){failed++;if(e?.code==='not_granted'||e?.code==='http_401')throw e;continue}
       for(const k of DEVKEYS){const v=Number(r?.counts?.[k]);if(v>0)counts[k]=(counts[k]||0)+Math.round(v)}
-      if(Array.isArray(r?.rooms))rooms.push(...r.rooms);if(Array.isArray(r?.notes))notes.push(...r.notes.map(n=>imgs[i].name+': '+n));if(r?.sheet)sh.push(r.sheet);if(r?.confidence)conf.push(r.confidence);
-      renderDev();
+      if(Array.isArray(r?.rooms))rooms.push(...r.rooms);if(Array.isArray(r?.notes))notes.push(...r.notes.map(n=>imgs[i].name+': '+n));if(r?.sheet)sh.push(r.sheet);if(Array.isArray(r?.code_findings))codeFindings.push(...r.code_findings.filter(f=>f&&f.finding).map(f=>({...f,sheet:r.sheet||imgs[i].name})));if(r?.confidence)conf.push(r.confidence);
+      renderDev();renderCode();
     }
     const r={confidence:conf.includes('low')?'low':conf.includes('medium')?'medium':conf[0]};
     $('planmsg').textContent='Claude counted '+Object.values(counts).reduce((a,b)=>a+b,0)+' devices and breakers'+(r.confidence?' (lowest confidence: '+r.confidence+')':'')+(failed?'. '+failed+' sheet'+(failed>1?'s':'')+' could not be read':'')+'. Check the counts below before ordering.';
@@ -690,6 +706,8 @@ async function countPlan(){
   }catch(e){$('planmsg').textContent='Claude could not read the sheets ('+(e?.message||e?.code||'error')+'). Try fewer or clearer sheets.'}
   $('plango').disabled=false;
 }
+let codeFindings=[];
+function renderCode(){const f=codeFindings;$('codeout').innerHTML=f.length?'<h2 class="sect">Code check</h2><p class="note" style="margin-top:-4px">First-pass review against the 2023 NEC as adopted in Montana. Advisory only: it can miss things and can be wrong, and it does not replace plan review or the inspector.</p><div class="list">'+f.map(x=>'<div class="jr"><div><div class="nm">'+esc(x.finding)+'</div><div class="mt">'+esc(x.where||'')+(x.sheet?' · '+esc(x.sheet):'')+(x.fix?' · Fix: '+esc(x.fix):'')+'</div></div><div class="nums"><span class="tag '+(x.severity==='likely issue'?'red':'blue')+'">'+esc(x.severity==='likely issue'?'Likely issue':'Verify')+'</span><div class="note">NEC '+esc(x.nec||'')+'</div></div></div>').join('')+'</div>':''}
 function buildFromCounts(){
   for(const k of DEVKEYS){const v=parseFloat(($('dv-'+k)||{}).value);counts[k]=v>0?v:0}
   const A=k=>parseFloat($('a-'+k).value)||0;const waste=1+A('waste')/100;
@@ -740,11 +758,11 @@ async function bootStandalone(){
   if(data.session)startCloud(data.session);else showLogin();
 }
 function showLogin(msg){
-  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll email you a 6-digit code.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a code</button></div><p class="note" id="lg-msg"></p>');
+  openSheet('<h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll send you a sign-in link. Open the email on this phone and tap Sign in.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a sign-in link</button></div><p class="note" id="lg-msg"></p>');
   $('pn').querySelector('.x').hidden=true;$('sheet').querySelector('.bk').removeAttribute('data-act');
   let sent=false;
   $('lg-go').onclick=async()=>{const email=$('lg-email').value.trim().toLowerCase();if(!email)return;$('lg-go').disabled=true;
-    try{if(!sent){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});if(error)throw error;sent=true;$('lg-codebox').hidden=false;$('lg-go').textContent='Sign in';$('lg-msg').textContent='Check your email. Type the code here, or tap the link in the email.';$('lg-code').focus()}
+    try{if(!sent){const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:location.origin}});if(error)throw error;sent=true;$('lg-codebox').hidden=false;$('lg-go').textContent='Sign in';$('lg-msg').textContent='Check your email on this phone and tap Sign in. If the email shows a 6-digit code instead, type it here.';$('lg-code').focus()}
       else{const {data,error}=await sb.auth.verifyOtp({email,token:$('lg-code').value.trim(),type:'email'});if(error)throw error;startCloud(data.session)}}
     catch(e){$('lg-msg').textContent='That did not work: '+(e?.message||'try again')}
     $('lg-go').disabled=false};
@@ -796,11 +814,123 @@ async function liveScan(){
 function stopScan(){try{reader&&reader.reset()}catch(e){}reader=null;$('cam2').hidden=true}
 $('livego').onclick=liveScan;$('camstop').onclick=stopScan;
 
+
+async function lookupUpc(code,btn){
+  const msg=$('upcmsg');btn.disabled=true;msg.textContent='Looking up '+code+'. This takes up to a minute…';
+  try{const {data}=await sb.auth.getSession();const r=await fetch('/api/upc',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(data.session?.access_token||'')},body:JSON.stringify({upc:code})});
+    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'lookup failed');
+    if(!j.found){msg.textContent='No match found for '+code+'. Make a new item and fill it in by hand.';btn.disabled=false;return}
+    const it=j.item,pack=it.pack?' ('+it.pack+')':'';
+    editForm(null,it.cat==='Tools'?'tool':'material',code,{name:(it.name||'')+pack,mfr:it.mfr||'',part:it.part||'',cat:it.cat||'Misc',unit:it.unit||'ea',sheet:it.sheet||'',vendor:'CED Bozeman'});
+    $('pn').insertAdjacentHTML('afterbegin','<p class="banner" style="margin-top:40px">Filled in from '+(j.source==='claude'?'a web search by Claude':'the UPC database and a web search by Claude')+' ('+esc(it.confidence||'')+' confidence). Check it, set the location and counts, then save.</p>');
+  }catch(e){msg.textContent='Lookup did not work: '+e.message;btn.disabled=false}
+}
+/* ---------- Job exports: PDF summary with risk assessment, Excel for quoting ---------- */
+let lastRes=null;
+const asc=t=>String(t??'').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[–—]/g,'-').replace(/[•·]/g,'-').replace(/[^\x20-\x7E\xA0-\xFF\n]/g,'');
+const STL={ok:'In stock',tight:'In stock, low after',short:'Short',none:'Not stocked'};
+function ruleRisks(L){const r=[],sh=L.R.filter(x=>x.st==='short'),no=L.R.filter(x=>x.st==='none'),ti=L.R.filter(x=>x.st==='tight');
+  if(sh.length)r.push({risk:sh.length+' item'+(sh.length>1?'s are':' is')+' short: '+sh.slice(0,4).map(x=>x.it.name).join(', ')+(sh.length>4?' and more':''),severity:'high',mitigation:'Order the shortfall from CED before the job starts, or move stock from other jobs.'});
+  if(no.length)r.push({risk:no.length+' line'+(no.length>1?'s are':' is')+' not stocked: '+no.slice(0,4).map(x=>x.text).join(', '),severity:'medium',mitigation:'Price and order these separately; confirm whether the owner supplies any of them.'});
+  if(ti.length)r.push({risk:ti.length+' item'+(ti.length>1?'s':'')+' will drop below minimum after this job',severity:'low',mitigation:'Add them to the next CED order so other jobs are not caught short.'});
+  const li=(L.code||[]).filter(f=>f.severity==='likely issue');if(li.length)r.push({risk:li.length+' likely code issue'+(li.length>1?'s':'')+' on the plan, e.g. '+li[0].finding,severity:'high',mitigation:'Resolve with the designer or owner before rough-in; confirm with the inspector.'});
+  if(L.source==='blueprint')r.push({risk:'Quantities come from a blueprint takeoff with rule-of-thumb wire lengths',severity:'medium',mitigation:'Have the lead walk the plan and confirm device counts and home runs before ordering.'});
+  return {overall:sh.length?'high':no.length||L.source==='blueprint'?'medium':'low',summary:'Based on current stock: '+L.R.filter(x=>x.st==='ok'||x.st==='tight').length+' of '+L.R.length+' lines are covered.',risks:r};}
+async function riskFor(L){
+  if(L.risk)return L.risk;
+  if(sample){try{const rows=L.R.map(x=>({line:x.text,item:x.it?x.it.name:null,need:x.qty,unit:x.it?x.it.unit:'',have_total:x.it?x.have:0,warehouse:x.it?x.it.qty:0,min_level:x.it?x.it.min:null,on_order:x.it?x.it.onOrder||0:0,status:STL[x.st],note:x.note||''}));
+    const r=await sample.json('You are an estimator at an electrical contractor reviewing a job before it starts. Job: '+L.job+'. Quantities came from '+(L.source==='blueprint'?'a blueprint takeoff using rule-of-thumb wire lengths':'a material list')+'. Stock check results (JSON): '+JSON.stringify(rows)+(L.code.length?'\nCode-check findings from the plan review (2023 NEC as adopted in Montana, advisory): '+JSON.stringify(L.code.map(f=>({finding:f.finding,severity:f.severity,nec:f.nec})))+'. Include the most important ones as risks.':'')+'\nWrite a short risk assessment for the job folder. Base every risk on this data. You may add general electrical-trade points worth confirming (for example AFCI/GFCI requirements under the locally adopted code, supply lead times on breakers, owner-supplied fixtures), phrased as things to confirm, not facts about this job. At most 6 risks, most serious first. Return only JSON: {"overall":"low"|"medium"|"high","summary":"2-3 plain sentences","risks":[{"risk":"short","severity":"high"|"medium"|"low","mitigation":"short action"}]}',{modelTier:'default'});
+    if(r&&Array.isArray(r.risks)){L.risk={...r,by:'Claude'};return L.risk}}catch(e){}}
+  L.risk={...ruleRisks(L),by:'rules'};return L.risk;
+}
+async function deliver(blob,name,btn){
+  const msg=$('exportmsg');
+  try{if(window.claude?.use&&!standalone){const dl=await claude.use('downloads');if(dl){await dl.save({filename:name,data:blob});msg.textContent='Saved '+name+'.';return}}}catch(e){msg.textContent='Download was declined or blocked.';return}
+  const file=new File([blob],name,{type:blob.type});
+  if(navigator.canShare&&navigator.canShare({files:[file]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){try{await navigator.share({files:[file],title:name});msg.textContent='';return}catch(e){if(e.name==='AbortError')return}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Saved '+name+'.';
+}
+const fname=(L,ext)=>(L.job.replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,'-')||'job')+'-'+L.when.toISOString().slice(0,10)+'.'+ext;
+async function jobPdf(btn){
+  const L=lastRes;if(!L)return;btn.disabled=true;const msg=$('exportmsg');
+  try{msg.textContent='Writing the risk assessment…';const risk=await riskFor(L);
+    msg.textContent='Building the PDF…';if(!window.jspdf)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});const W=612,H=792,M=44;let y=0;
+    const ink=[22,24,27],mut=[90,96,104],red=[207,42,31],blue=[29,91,191];
+    const need=h=>{if(y+h>H-50){doc.addPage();y=M}};
+    const para=(t,size,opt={})=>{doc.setFont('helvetica',opt.bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(...(opt.color||ink));const lines=doc.splitTextToSize(asc(t),opt.w||W-2*M);for(const ln of lines){need(size*1.35);doc.text(ln,opt.x||M,y+size);y+=size*1.35}};
+    doc.setFillColor(...ink);doc.rect(0,0,W,78,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(22);doc.text('Standard Electric',M,36);doc.setFont('helvetica','normal');doc.setFontSize(12);doc.text('Job material check and risk assessment',M,58);y=100;
+    para(L.job,20,{bold:true});para(L.when.toLocaleString()+'   Prepared by '+L.who+'   Source: '+(L.source==='blueprint'?'blueprint takeoff':'material list'),10,{color:mut});y+=8;
+    const c=k=>L.R.filter(r=>r.st===k).length,cost=L.R.reduce((a,r)=>a+(r.it&&r.it.cost?r.qty*r.it.cost:0),0),shortCost=L.R.filter(r=>r.st==='short').reduce((a,r)=>a+(r.qty-r.have)*(r.it.cost||0),0);
+    const figs=[[L.R.length,'lines'],[c('ok')+c('tight'),'covered'],[c('short'),'short'],[c('none'),'not stocked'],['$'+Math.round(cost).toLocaleString(),'stocked material cost'],['$'+Math.round(shortCost).toLocaleString(),'to buy for shortages']];
+    const fw=(W-2*M-5*8)/6;need(54);figs.forEach(([v,l],i)=>{const x=M+i*(fw+8);doc.setFillColor(231,234,237);doc.roundedRect(x,y,fw,50,4,4,'F');doc.setFont('helvetica','bold');doc.setFontSize(16);doc.setTextColor(...((l==='short'||l==='not stocked')&&v?red:ink));doc.text(String(v),x+8,y+22);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(...mut);doc.text(doc.splitTextToSize(l,fw-12),x+8,y+36)});y+=66;
+    para('Risk assessment',15,{bold:true});const lv=(risk.overall||'medium').toLowerCase(),lc=lv==='high'?red:lv==='low'?[60,120,60]:blue;
+    need(22);doc.setFillColor(...lc);doc.roundedRect(M,y,120,18,3,3,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text('Overall risk: '+lv.toUpperCase(),M+8,y+12.5);y+=26;
+    para(risk.summary||'',11);y+=4;
+    (risk.risks||[]).forEach((r,i)=>{need(40);para((i+1)+'. '+r.risk+'  ['+String(r.severity||'').toUpperCase()+']',11,{bold:true,color:r.severity==='high'?red:ink});para('Action: '+(r.mitigation||''),10,{x:M+14,w:W-2*M-14,color:mut});y+=4});
+    para(risk.by==='Claude'?'Risk assessment drafted by Claude from the stock check. Review before relying on it.':'Risk assessment from built-in rules (Claude was not available).',8,{color:mut});y+=12;
+    if(L.code&&L.code.length){para('Code check (2023 NEC as adopted in Montana)',15,{bold:true});para('First-pass review by Claude from the plan sheets. Advisory only: it can miss items or be wrong and does not replace plan review or the inspector.',9,{color:mut});y+=2;
+      L.code.forEach((f,i)=>{need(30);para((i+1)+'. '+f.finding+'  ['+(f.severity==='likely issue'?'LIKELY ISSUE':'VERIFY')+', NEC '+(f.nec||'')+']',10,{bold:true,color:f.severity==='likely issue'?red:ink});para((f.where?f.where+(f.sheet?', '+f.sheet:'')+'. ':'')+(f.fix?'Fix: '+f.fix:''),9,{x:M+14,w:W-2*M-14,color:mut})});y+=10}
+    para('Materials',15,{bold:true});
+    const cols=[['Item',230],['Need',50],['Have',50],['Status',95],['Where',85]];const row=(vals,bold,fill)=>{const lines=doc.splitTextToSize(asc(vals[0]),cols[0][1]-6);const h=Math.max(16,lines.length*11+5);need(h);if(fill){doc.setFillColor(243,245,247);doc.rect(M,y,W-2*M,h,'F')}doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(9);let x=M+3;vals.forEach((v,i)=>{doc.setTextColor(...(i===3&&/Short|Not/.test(v)?red:ink));doc.text(i?asc(v):lines,x,y+11);x+=cols[i][1]});y+=h};
+    row(cols.map(c=>c[0]),true,false);L.R.forEach((r,i)=>row([r.it?r.it.name:r.text,fmtQ(r.qty)+(r.it?' '+r.it.unit:''),r.it?fmtQ(r.have):'-',STL[r.st],r.it?r.it.loc+(tq(r.it)?' + trucks':''):'-'],false,i%2===0));
+    const sh=L.R.filter(r=>r.st==='short');if(sh.length){y+=12;para('To order from CED',15,{bold:true});sh.forEach(r=>para('- '+fmtQ(Math.ceil(r.qty-r.have))+' '+r.it.unit+'  '+r.it.name+'  ('+r.it.mfr+' '+r.it.part+')',10))}
+    if(L.source==='blueprint'){y+=8;para('Takeoff assumptions: wire per receptacle '+$('a-rec').value+' ft, per switch '+$('a-sw').value+' ft, per light '+$('a-lt').value+' ft, waste '+$('a-waste').value+'%. Home runs and feeders not included.',9,{color:mut})}
+    const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(...mut);doc.text('Standard Electric Inventory  -  stock as of '+L.when.toLocaleString()+'  -  page '+i+' of '+n,M,H-24)}
+    await deliver(doc.output('blob'),fname(L,'pdf'),btn);
+  }catch(e){msg.textContent='Could not build the PDF: '+(e?.message||'error')}
+  btn.disabled=false;
+}
+async function jobXlsx(btn){
+  const L=lastRes;if(!L)return;btn.disabled=true;const msg=$('exportmsg');
+  try{msg.textContent='Writing the risk assessment…';const risk=await riskFor(L);
+    msg.textContent='Building the spreadsheet…';if(!window.ExcelJS)await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+    const wb=new ExcelJS.Workbook();wb.creator='Standard Electric Inventory';wb.created=L.when;
+    const HEAD={font:{bold:true,color:{argb:'FFFFFFFF'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FF16181B'}}};
+    const styleHead=(ws,n)=>{const r=ws.getRow(1);for(let i=1;i<=n;i++){r.getCell(i).font=HEAD.font;r.getCell(i).fill=HEAD.fill}r.height=20;ws.views=[{state:'frozen',ySplit:1}];ws.autoFilter={from:{row:1,column:1},to:{row:1,column:n}}};
+    const usd='"$"#,##0.00';
+    // Summary
+    const su=wb.addWorksheet('Summary',{properties:{tabColor:{argb:'FF16181B'}}});su.columns=[{width:34},{width:22}];
+    su.addRows([['Standard Electric - job quote worksheet'],['Job',L.job],['Prepared',L.when.toLocaleString()],['Prepared by',L.who],['Source',L.source==='blueprint'?'Blueprint takeoff':'Material list'],[],['Markup on material (edit)',0.20],['Stocked material cost',null],['Not-stocked material cost (fill unit costs)',null],['Material cost total',null],['Material sell price',null],[],['Overall risk',(risk.overall||'').toUpperCase()],['Risk summary',risk.summary||'']]);
+    su.getCell('A1').font={bold:true,size:16};su.getCell('B7').numFmt='0%';su.getCell('B7').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2B3'}};
+    // Materials
+    const ma=wb.addWorksheet('Materials',{properties:{tabColor:{argb:'FF1D5BBF'}}});
+    ma.columns=[{header:'Item',width:40},{header:'Part #',width:16},{header:'Manufacturer',width:14},{header:'Need',width:8},{header:'Unit',width:7},{header:'Have (all)',width:10},{header:'Warehouse',width:10},{header:'Trucks',width:8},{header:'Short by',width:9},{header:'Status',width:18},{header:'Location',width:12},{header:'Unit cost',width:11},{header:'Extended cost',width:14},{header:'Sell price',width:13},{header:'From line',width:34},{header:'Note',width:30}];
+    const order=['short','none','tight','ok'];const rows=[...L.R].sort((a,b)=>order.indexOf(a.st)-order.indexOf(b.st));
+    rows.forEach((r,i)=>{const n=i+2,it=r.it;ma.addRow([it?it.name:r.text,it?it.part:'',it?it.mfr:'',r.qty,it?it.unit:'',it?r.have:0,it?it.qty:0,it?tq(it):0,{formula:'MAX(0,D'+n+'-F'+n+')'},STL[r.st],it?it.loc:'',it&&it.cost?it.cost:null,{formula:'IF(L'+n+'="","",D'+n+'*L'+n+')'},{formula:'IF(M'+n+'="","",M'+n+'*(1+Summary!$B$7))'},r.text,r.note||'']);
+      const row=ma.getRow(n);['L','M','N'].forEach(c=>row.getCell(c).numFmt=usd);if(r.st==='short'||r.st==='none')row.getCell('J').font={color:{argb:'FFCF2A1F'},bold:true};if(!it)row.getCell('L').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2B3'}}});
+    styleHead(ma,16);const last=rows.length+1;
+    const tr=ma.addRow(['Total']);tr.font={bold:true};['M','N'].forEach(c=>{tr.getCell(c).value={formula:'SUM('+c+'2:'+c+last+')'};tr.getCell(c).numFmt=usd});
+    su.getCell('B8').value={formula:'SUMIFS(Materials!M2:M'+last+',Materials!J2:J'+last+',"<>Not stocked")'};su.getCell('B9').value={formula:'SUMIFS(Materials!M2:M'+last+',Materials!J2:J'+last+',"Not stocked")'};su.getCell('B10').value={formula:'B8+B9'};su.getCell('B11').value={formula:'B10*(1+B7)'};['B8','B9','B10','B11'].forEach(c=>su.getCell(c).numFmt=usd);su.getCell('B11').font={bold:true};
+    // To order
+    const to=wb.addWorksheet('To order',{properties:{tabColor:{argb:'FFCF2A1F'}}});to.columns=[{header:'Item',width:40},{header:'Part #',width:16},{header:'Manufacturer',width:14},{header:'Order qty',width:10},{header:'Unit',width:7},{header:'Supplier',width:16},{header:'Unit cost',width:11},{header:'Extended',width:13}];
+    rows.filter(r=>r.st==='short'||r.st==='none').forEach((r,i)=>{const n=i+2,it=r.it;to.addRow([it?it.name:r.text,it?it.part:'',it?it.mfr:'',it?Math.ceil(r.qty-r.have):r.qty,it?it.unit:'',it?it.vendor||'':'',it&&it.cost?it.cost:null,{formula:'IF(G'+n+'="","",D'+n+'*G'+n+')'}]);to.getRow(n).getCell('G').numFmt=usd;to.getRow(n).getCell('H').numFmt=usd});styleHead(to,8);
+    // Risks
+    const rk=wb.addWorksheet('Risks',{properties:{tabColor:{argb:'FFFFB020'}}});rk.columns=[{header:'#',width:5},{header:'Risk',width:60},{header:'Severity',width:10},{header:'Action',width:60}];
+    (risk.risks||[]).forEach((r,i)=>{const row=rk.addRow([i+1,r.risk,String(r.severity||'').toUpperCase(),r.mitigation]);row.alignment={wrapText:true,vertical:'top'}});styleHead(rk,4);
+    if(L.source==='blueprint'){const tk=wb.addWorksheet('Takeoff',{properties:{tabColor:{argb:'FF57606A'}}});tk.columns=[{header:'Device or breaker',width:36},{header:'Count',width:10}];DEV.forEach(g=>g[1].forEach(([k,l])=>{if(L.counts[k])tk.addRow([l,L.counts[k]])}));tk.addRow([]);tk.addRow(['Wire per receptacle (ft)',+$('a-rec').value]);tk.addRow(['Wire per switch (ft)',+$('a-sw').value]);tk.addRow(['Wire per light or fan (ft)',+$('a-lt').value]);tk.addRow(['Waste allowance (%)',+$('a-waste').value]);styleHead(tk,2)}
+    if(L.code&&L.code.length){const cc=wb.addWorksheet('Code check',{properties:{tabColor:{argb:'FFCF2A1F'}}});cc.columns=[{header:'Finding',width:50},{header:'Severity',width:13},{header:'NEC',width:14},{header:'Where',width:22},{header:'Sheet',width:16},{header:'Fix',width:50}];L.code.forEach(f=>{const row=cc.addRow([f.finding,f.severity,f.nec||'',f.where||'',f.sheet||'',f.fix||'']);row.alignment={wrapText:true,vertical:'top'}});styleHead(cc,6);cc.addRow([]);cc.addRow(['Advisory first-pass review against the 2023 NEC as adopted in Montana. Not a substitute for plan review or the inspector.'])}
+    const trs=truckList(),iv=wb.addWorksheet('Current inventory',{properties:{tabColor:{argb:'FF3C7A3C'}}});
+    iv.columns=[{header:'Item',width:40},{header:'Category',width:12},{header:'Part #',width:16},{header:'Manufacturer',width:14},{header:'UPC / code',width:15},{header:'Warehouse loc',width:13},{header:'Warehouse',width:10}].concat(trs.map(t=>({header:t,width:9}))).concat([{header:'Total',width:9},{header:'Unit',width:7},{header:'Min',width:7},{header:'Full',width:7},{header:'Low?',width:7},{header:'On order',width:9},{header:'Supplier',width:15},{header:'Unit cost',width:11},{header:'Value on hand',width:14},{header:'Used by this job',width:15}]);
+    const nT=trs.length,col=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+    const cW=6,cTot=7+nT,cMin=cTot+2,cCost=cTot+7;
+    S.items.filter(x=>x.kind==='material').sort((a,b)=>a.cat.localeCompare(b.cat)||a.name.localeCompare(b.name)).forEach((x,i)=>{const n=i+2,used=L.R.filter(r=>r.it&&r.it.id===x.id).reduce((a,r)=>a+r.qty,0);
+      const row=iv.addRow([x.name,x.cat,x.part,x.mfr,x.code||'',x.loc,x.qty].concat(trs.map(t=>(x.trucks||{})[t]||0)).concat([{formula:'SUM('+col(cW)+n+':'+col(cW+nT)+n+')'},x.unit,x.min,x.par,{formula:'IF('+col(cTot)+n+'<='+col(cMin)+n+',"LOW","")'},x.onOrder||0,x.vendor||'',x.cost||null,{formula:'IF('+col(cCost)+n+'="","",'+col(cTot)+n+'*'+col(cCost)+n+')'},used||null]));
+      row.getCell(cCost+1).numFmt=usd;row.getCell(cCost+2).numFmt=usd});
+    styleHead(iv,cCost+3);const il=iv.rowCount;const ivt=iv.addRow(['Total inventory value']);ivt.font={bold:true};ivt.getCell(cCost+2).value={formula:'SUM('+col(cCost+1)+'2:'+col(cCost+1)+il+')'};ivt.getCell(cCost+2).numFmt=usd;
+    su.getCell('A16').value='Total inventory value (all stock)';su.getCell('B16').value={formula:"'Current inventory'!"+col(cCost+1)+(il+1)};su.getCell('B16').numFmt=usd;
+    const buf=await wb.xlsx.writeBuffer();
+    await deliver(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fname(L,'xlsx'),btn);
+  }catch(e){msg.textContent='Could not build the spreadsheet: '+(e?.message||'error')}
+  btn.disabled=false;
+}
+
 /* ---------- Setup ---------- */
 function renderSetup(){
   $('setupout').innerHTML='<h2 class="sect">Labels and tags</h2><div class="prose"><ul><li><b>Shelves and materials:</b> printed QR labels (use the code on each item, such as SE1012). Scan them from the Scan tab.</li><li><b>Tools:</b> an on-metal NFC sticker holding the tool\'s link. Tap the phone to the tool and its page opens, ready to check out or in. Any iPhone from the XS on reads these with no app.</li><li><b>Costly tools that go missing:</b> add a Bluetooth tracker (AirTag, or ONE-KEY on Milwaukee tools) for a live location. This app records the last check-in or check-out, not where a tool is now.</li></ul></div><p class="note">'+S.items.filter(x=>x.kind==='tool'&&!x.nfc).length+' tools still need an NFC tag.</p><div class="btns"><button class="btn alt" id="copytags">Copy all tool tag links</button></div>'
   +'<h2 class="sect">People</h2><div class="chips" style="flex-wrap:wrap">'+S.people.map(p=>'<span class="chip">'+esc(p.name)+' <button style="border:0;background:none;font-size:18px" data-delp="'+esc(p.id)+'" aria-label="Remove">×</button></span>').join('')+'</div><div class="search"><input id="newp" placeholder="Add a person"><button class="btn" id="addp">Add</button></div>'
   +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!SHELVES.includes(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
+  +'<h2 class="sect">Suppliers</h2><p class="note">Change a supplier name on every item at once.</p><div class="form"><label>Change<select id="rv-from">'+[...new Set(S.items.filter(x=>x.kind==='material').map(x=>x.vendor||''))].map(v=>'<option value="'+esc(v)+'">'+esc(v||'(none)')+'</option>').join('')+'</select></label><label>To<input id="rv-to" value="CED Bozeman"></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" id="renv">Change supplier</button></div>'
   +'<h2 class="sect">Recent activity</h2><div class="hist">'+S.log.slice(0,25).map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+esc(l.act)+' '+(l.act==='out'||l.act==='in'?'':fmtQ(l.qty)+' ')+esc(l.item)+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join('')+'</div>'
   +'<h2 class="sect">Data</h2><p class="note">'+(shared?'This copy is using the shared database: everyone signed in sees the same stock, live.':'Everything is saved in this browser only. Other phones will not see these changes yet.')+'</p><div class="btns"><button class="btn alt" id="copyjson">Copy all data (JSON)</button>'+(shared?'':'<button class="btn alt" id="reset">Reset to sample data</button>')+(standalone&&sb?'<button class="btn alt" id="signout">Sign out</button>':'')+'</div>'
   +'<h2 class="sect">Where this goes next</h2><div class="prose"><p>This prototype keeps every change in one small storage layer (items, people, locations and an activity log), so it can move to a real database without redesigning the screens.</p><ul><li><b>Recommended:</b> Supabase (hosted Postgres) with a login for each of the ~10 staff, photo storage, and live updates so every phone sees the same counts. The free tier likely covers a shop this size; the paid tier is about $25 a month.</li><li>Host the app as a web app people add to their iPhone home screen. Outside this preview it can use the live camera for point-and-scan barcode reading.</li><li>Add tables for stock per location (so one item can live on a shelf and on three trucks) and for purchase orders.</li></ul></div>';
@@ -830,15 +960,21 @@ document.addEventListener('click',e=>{
   if(d.del){t.textContent==='Tap again to delete'?(del('items',d.del),closeSheet(),render(),toast('Deleted')):(t.textContent='Tap again to delete');return}
   if(d.step){const i=$('d-n');i.value=Math.max(0,(parseFloat(i.value)||0)+Number(d.step));return}
   const n=()=>Math.max(0,parseFloat(($('d-n')||{}).value)||0), job=()=>(($('d-job')||{}).value||'').trim();
-  if(d.use){change(d.use,'use',n(),job());d.quick?scanResult(byId(d.use).code):detail(d.use);return}
-  if(d.add){change(d.add,'add',n(),job());d.quick?scanResult(byId(d.add).code):detail(d.add);return}
-  if(d.count){change(d.count,'adjust',n(),'');detail(d.count);return}
+  const from=()=>(($('d-from')||{}).value||'');
+  if(d.move){const q=Math.max(0,parseFloat($('mv-n').value)||0),f=$('mv-f').value,to=$('mv-t').value;if(!q||f===to){toast('Pick two different places');return}
+    const x=byId(d.move),y={...x,trucks:{...(x.trucks||{})}};const have=f?(+y.trucks[f]||0):y.qty;if(q>have){toast('Only '+fmtQ(have)+' there');return}
+    if(f)y.trucks[f]=have-q;else y.qty-=q;if(to)y.trucks[to]=(+y.trucks[to]||0)+q;else y.qty+=q;
+    put('items',y);log(y,'move',q,'',(f||'Warehouse')+' to '+(to||'Warehouse'));toast('Moved '+fmtQ(q)+' '+y.unit+' to '+(to||'the warehouse'));render();detail(y.id);return}
+  if(d.use){change(d.use,'use',n(),job(),from());d.quick?scanResult(byId(d.use).code):detail(d.use);return}
+  if(d.add){change(d.add,'add',n(),job(),from());d.quick?scanResult(byId(d.add).code):detail(d.add);return}
+  if(d.count){change(d.count,'adjust',n(),'',from());detail(d.count);return}
   if(d.checkout){const x=byId(d.checkout);const who=($('d-who')||$('who')).value;const jb=job()||lastJob;put('items',{...x,out:{who,since:Date.now(),job:jb}});log(x,'out',1,jb);toast(x.name+' checked out to '+pname(who));render();d.quick?scanResult(x.code):detail(x.id);return}
   if(d.checkin){const x=byId(d.checkin);const loc=($('d-loc')||{}).value||x.loc;put('items',{...x,out:null,loc});log(x,'in',1,'');toast(x.name+' checked in to '+loc);render();d.quick?scanResult(x.code):detail(x.id);return}
   if(d.toorder){const x=byId(d.toorder);put('items',{...x,reorderQty:Math.max(1,Math.ceil(x.par-x.qty))});render();toast('Added to the reorder list');return}
   if(d.ordered){const x=byId(d.ordered);const q=parseFloat($('rq-'+x.id).value)||0;if(!q)return;put('items',{...x,onOrder:q,reorderQty:0});log(x,'order',q,'');render();toast('Marked '+fmtQ(q)+' '+x.unit+' as ordered');return}
   if(d.recv){const x=byId(d.recv);change(x.id,'recv',x.onOrder,'');return}
   if(d.link){const x=byId(d.link);put('items',{...x,code:d.code});toast('Code linked to '+x.name);scanResult(d.code);return}
+  if(d.upc){lookupUpc(d.upc,t);return}
   if(d.newcode)return editForm(null,scanMode==='tool'?'tool':'material',d.newcode);
   if(d.delp){if(S.people.length>1){del('people',d.delp);renderWho();renderSetup()}return}
   if(d.mode){scanMode=d.mode;document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b===t));$('scanres').innerHTML='';return}
@@ -852,6 +988,9 @@ document.addEventListener('click',e=>{
   if(t.id==='copytags'){const tl=S.items.filter(x=>x.kind==='tool').map(x=>x.code+'  '+x.name+'\n'+tagLink(x)).join('\n\n');navigator.clipboard?.writeText(tl).then(()=>toast('All tool tag links copied'),()=>toast('Copy was blocked here'));return}
   if(d.jmode){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',b===t));const pl=d.jmode==='plan';$('jm-plan').hidden=!pl;$('jm-list').hidden=pl;$('jm-list2').hidden=pl;return}
   if('sheet' in d){const p=planImgs[+d.sheet];p.on=!p.on;renderSheets();return}
+  if(t.id==='renv'){const a=$('rv-from').value,b=$('rv-to').value.trim();if(!b)return;let k=0;for(const x of S.items)if((x.vendor||'')===a){put('items',{...x,vendor:b});k++}toast('Changed '+k+' items to '+b);renderSetup();return}
+  if(t.id==='jobpdf'){jobPdf(t);return}
+  if(t.id==='jobxlsx'){jobXlsx(t);return}
   if(t.id==='seeddb'){standalone?seedCloud(t):seedShared(t);return}
   if(t.id==='signout'){sb&&sb.auth.signOut();return}
 });

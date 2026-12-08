@@ -1,25 +1,12 @@
 // Server-side bridge to the Claude API. The API key never reaches the phone.
 // Only signed-in staff (a valid Supabase session whose email is in the staff table) can call it.
 import Anthropic from "@anthropic-ai/sdk";
-import { createClient } from "@supabase/supabase-js";
+import { staffEmail } from "./_auth.js";
 
 export const config = { maxDuration: 300 };
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY
 const MAX_IMAGES = 8;
-
-async function staffEmail(req) {
-  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  if (!token) return null;
-  const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false },
-  });
-  const { data, error } = await sb.auth.getUser(token);
-  if (error || !data?.user?.email) return null;
-  const { data: ok } = await sb.rpc("is_staff");
-  return ok ? data.user.email : null;
-}
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
