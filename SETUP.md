@@ -1,0 +1,55 @@
+# Putting the app online for the whole crew
+
+The app becomes its own web address that anyone on the staff list can open on their iPhone, with no Claude account. It uses three services:
+
+| Service | What it does | Cost |
+|---|---|---|
+| **Supabase** | Shared database and email sign-in | Free tier is enough for ~10 people (a free project pauses after a week with no use) |
+| **Anthropic API** | Claude for job matching, label photos and blueprint takeoffs | Pay per use: roughly a few cents per job check, around 10 to 20 cents per blueprint sheet |
+| **Vercel** | Hosts the page and the small server piece that holds the Claude key | Free Hobby plan to try it; Vercel asks businesses to use Pro ($20/month) for real use |
+
+Plan on about 30 minutes. Do the steps in order.
+
+## 1. Supabase (database and sign-in)
+
+1. Go to https://supabase.com, sign up, and click **New project**. Name it `standard-electric-inventory`, pick a strong database password (save it somewhere), and choose a US West region.
+2. When it's ready, open **SQL Editor > New query**. Paste everything from `supabase/schema.sql` in this repo and click **Run**.
+3. Still in the SQL Editor, add each employee who should have access (one line each), then **Run**:
+   ```sql
+   insert into public.staff (email, name) values
+     ('jack@example.com', 'Jack'),
+     ('mike@example.com', 'Mike');
+   ```
+   The name should match a name in the app's People list so the app knows who is signed in.
+4. (Optional, skip for now) Supabase only lets you edit its email templates after you connect your own email sender (custom SMTP, for example a free Resend account). Once that's set up, add `Your sign-in code: {{ .Token }}` to **Authentication > Emails > Magic link or OTP** so people can type a code instead of tapping the link. Until then, sign-in works by tapping the link in the email.
+5. Open **Project Settings > API** (or **Data API**). Keep this tab open: you need the **Project URL** and the **anon public** key in step 3.
+
+## 2. Anthropic API key (Claude)
+
+1. Go to https://console.anthropic.com and sign up. This is separate from a claude.ai account.
+2. Under **Billing**, add a small credit, such as $20.
+3. Under **API Keys**, click **Create Key**, name it `inventory`, and copy it. You only see it once.
+
+## 3. Vercel (the web address)
+
+1. Go to https://vercel.com and sign up with your GitHub account.
+2. Click **Add New > Project** and import `dmbeaudet/standard-electric-inventory`.
+3. Before deploying, open **Environment Variables** and add three:
+   - `SUPABASE_URL`: the Project URL from Supabase
+   - `SUPABASE_ANON_KEY`: the anon public key from Supabase
+   - `ANTHROPIC_API_KEY`: the key from step 2
+4. Click **Deploy**. When it finishes, copy the address it gives you (something like `standard-electric-inventory.vercel.app`).
+5. Back in Supabase, open **Authentication > URL Configuration** and set **Site URL** to that address.
+
+## 4. First run
+
+1. Open the address in Safari on an iPhone, then tap **Share > Add to Home Screen**.
+2. Sign in with an email from the staff list, then tap **Sign in** in the email (or type the code, if you set that up in step 1.4).
+3. The first person sees **Start shared inventory**. Tap it to load the sample data, then edit it to match the shop (or ask Claude to import a real spreadsheet).
+4. Tool NFC tag links now use the new address. Copy them from **Setup > Copy all tool tag links**.
+
+## Notes
+
+- The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.
+- To remove someone, delete their row from the `staff` table in Supabase.
+- Every push to the `main` branch on GitHub redeploys the app automatically.

@@ -9,7 +9,11 @@ All sample data in the page is made up.
 ## Storage
 - Default: saved in the browser (localStorage), one device only.
 - When hosted as a Claude artifact, it can switch to the artifact's shared database (collections `items`, `people`, `log`, doc `meta/locs`).
-- Recommended production path: Supabase (Postgres, per-user login, photo storage, realtime), served as a home-screen web app so live camera scanning works. Add a stock-per-location table so one item can live on a shelf and on trucks.
+- Standalone: Supabase tables `items`, `people`, `log`, `meta` (JSON documents per row), staff-only via row-level security.
+- Later: a stock-per-location table so one item can live on a shelf and on trucks.
+
+## Standalone app
+`api/claude.js` (Vercel function) calls the Claude API with the key kept on the server; `api/config.js` gives the page the Supabase settings; `supabase/schema.sql` creates the tables and staff-only access rules. When the page runs on its own address it signs people in by email code, keeps stock in Supabase with live updates, uses the phone's live camera for barcode scanning, and can be added to the iPhone home screen. Setup steps: [SETUP.md](SETUP.md).
 
 ## Run locally
 Open `index.html` in a browser. Claude-powered matching only works inside the Claude artifact; elsewhere the job check falls back to keyword matching.
