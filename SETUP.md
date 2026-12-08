@@ -21,8 +21,7 @@ Plan on about 30 minutes. Do the steps in order.
      ('mike@example.com', 'Mike');
    ```
    The name should match a name in the app's People list so the app knows who is signed in.
-4. Open **Authentication > Emails > Magic Link** and add this line to the message body so people get a code they can type on the phone:
-   `Your sign-in code: {{ .Token }}`
+4. (Optional, skip for now) Supabase only lets you edit its email templates after you connect your own email sender (custom SMTP, for example a free Resend account). Once that's set up, add `Your sign-in code: {{ .Token }}` to **Authentication > Emails > Magic link or OTP** so people can type a code instead of tapping the link. Until then, sign-in works by tapping the link in the email.
 5. Open **Project Settings > API** (or **Data API**). Keep this tab open: you need the **Project URL** and the **anon public** key in step 3.
 
 ## 2. Anthropic API key (Claude)
@@ -45,7 +44,7 @@ Plan on about 30 minutes. Do the steps in order.
 ## 4. First run
 
 1. Open the address in Safari on an iPhone, then tap **Share > Add to Home Screen**.
-2. Sign in with an email from the staff list and type the code from the email.
+2. Sign in with an email from the staff list, then tap **Sign in** in the email (or type the code, if you set that up in step 1.4).
 3. The first person sees **Start shared inventory**. Tap it to load the sample data, then edit it to match the shop (or ask Claude to import a real spreadsheet).
 4. Tool NFC tag links now use the new address. Copy them from **Setup > Copy all tool tag links**.
 
