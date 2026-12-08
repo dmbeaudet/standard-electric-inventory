@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Standard Electric Inventory</title>
-<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list to compare it against what is on hand. The shelf map is drawn like a two-column breaker panel.">
+<meta name="claude:search" content="A phone-first inventory tracker for an electrical contractor's warehouse: materials and tools by shelf, truck and job site, with quantities, low-stock alerts and a reorder list. Workers scan a barcode or QR label with the phone camera to use stock, check tools in and out by tapping an NFC tag, and paste a job's material list, or upload electrical plan sheets for a device takeoff, to compare it against what is on hand. The shelf map is drawn like a two-column breaker panel.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -153,6 +153,18 @@ details{border-top:1px solid var(--line);padding:10px 0}
 summary{font-weight:600;cursor:pointer;min-height:32px}
 .prose p{margin:.4em 0 .8em;max-width:68ch}
 .prose li{margin-bottom:.4em;max-width:68ch}
+[hidden]{display:none!important}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:10px}
+.thumb{position:relative;border:2px solid var(--line);border-radius:8px;overflow:hidden;background:#fff;aspect-ratio:3/4;padding:0}
+.thumb img{width:100%;height:100%;object-fit:contain;display:block}
+.thumb span{position:absolute;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);font-size:13px;padding:2px 6px;text-align:left}
+.thumb.off{opacity:.35}
+.thumb.on{border-color:var(--blue)}
+.dev{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.dev input{min-height:42px;text-align:right;padding:8px}
+.dev.has .nm{color:var(--ink)}
+.dev .nm{font-weight:500;color:var(--mut)}
+.devh{font-family:"Barlow Condensed",sans-serif;font-size:18px;margin:14px 0 2px}
 </style>
 </head>
 <body>
@@ -222,12 +234,40 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 
 <section class="view" id="v-job">
   <h1 class="title">Check a job</h1>
-  <p class="sub">Paste or upload a job's material list. It is matched against stock to show what you have, what is short, and what you don't carry.</p>
-  <div class="form">
+  <p class="sub">Start from a material list or from the electrical plan sheets. Either way it is checked against stock: what you have, what is short, and what you don't carry.</p>
+  <div class="seg" id="jseg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-jmode="list" class="on">Material list</button><button data-jmode="plan">From a blueprint</button></div>
+  <div id="jm-plan" hidden>
+    <label class="scanbox" for="planfile" style="min-height:150px">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4h13l5 5v11H3z"/><path d="M16 4v5h5M7 13h4v4H7zM14 13h3M14 16h3M7 9h5"/></svg>
+      <b class="cond" style="font-size:22px">Add plan sheets</b>
+      <span class="note">PDF, screenshots or photos of the electrical sheets</span>
+      <input type="file" id="planfile" accept="image/*,application/pdf,.pdf" multiple>
+    </label>
+    <div id="sheets" class="thumbs"></div>
+    <div class="btns" style="margin-top:10px"><button class="btn blue" id="plango">Count devices with Claude</button></div>
+    <p class="note" id="planmsg"></p>
+    <div id="planrooms"></div>
+    <h2 class="sect">Device and breaker counts</h2>
+    <p class="note" style="margin-top:-4px">Check these against the plan and fix anything that's off. You can also type counts in by hand.</p>
+    <div id="devtable"></div>
+    <details><summary>Assumptions for wire and fittings</summary>
+      <div class="form" style="margin-top:8px">
+        <label>Wire per receptacle (ft)<input id="a-rec" type="number" inputmode="decimal" value="20"></label>
+        <label>Wire per switch (ft)<input id="a-sw" type="number" inputmode="decimal" value="15"></label>
+        <label>Wire per light or fan (ft)<input id="a-lt" type="number" inputmode="decimal" value="20"></label>
+        <label>Waste allowance (%)<input id="a-waste" type="number" inputmode="decimal" value="10"></label>
+        <label>Receptacle circuits<select id="a-recw"><option value="12">12/2 NM-B</option><option value="14">14/2 NM-B</option></select></label>
+        <label>Wire nuts per box<input id="a-nuts" type="number" inputmode="decimal" value="3"></label>
+      </div>
+      <p class="note">Rules of thumb, not a measured takeoff. Home runs and panel feeders are not included.</p>
+    </details>
+    <div class="btns" style="margin-top:12px"><button class="btn blue" id="buildlist">Turn counts into materials and check stock</button></div>
+  </div>
+  <div class="form" id="jm-list">
     <label class="w">Job name<input id="jobname" value="Hansen basement finish"></label>
     <label class="w">Material list<textarea id="jobtext"></textarea></label>
   </div>
-  <div class="btns" style="margin-top:10px">
+  <div class="btns" style="margin-top:10px" id="jm-list2">
     <button class="btn blue" id="jobgo">Check against stock</button>
     <label class="btn alt" for="jobfile">Upload list or photo</label>
     <input type="file" id="jobfile" accept=".txt,.csv,text/plain,text/csv,image/*" hidden>
@@ -571,7 +611,9 @@ async function runJob(){
       const r=await sample.json('You match an electrical contractor\'s job material list to their warehouse catalog.\nCatalog: '+JSON.stringify(cat)+'\nJob list:\n'+text+'\nFor each material line (skip headings), return {"text": the line, "qty": quantity in the catalog item\'s unit (convert feet to rolls or sticks using the length in the item name, round up), "id": best catalog id or null if they do not stock it, "note": short note on any conversion or doubt, else ""}. Return only JSON: {"lines":[...]}',{modelTier:'default'});
       if(r&&Array.isArray(r.lines)){lines=r.lines;eng='Matched by Claude. Check the notes on converted lines.'}}catch(e){eng='Claude was not available here, so lines were matched by keyword.'}}
   if(!lines){lines=localMatch(text);eng=eng||'Matched by keyword. Inside Claude, Claude reads messy lists and converts feet to rolls.'}
-  $('jobeng').textContent=eng;
+  $('jobeng').textContent=eng;showJob(lines);
+}
+function showJob(lines){const job=$('jobname').value.trim();
   const R=lines.map(l=>{const it=l.id&&byId(l.id);const qty=Math.max(0,Number(l.qty)||0);if(!it)return {...l,qty,st:'none'};const have=it.qty;return {...l,qty,it,have,st:have>=qty?(have-qty<=it.min?'tight':'ok'):'short'}});
   const c=k=>R.filter(r=>r.st===k).length;
   const lab={ok:['In stock','grey'],tight:['In stock, low after','blue'],short:['Short','red'],none:['Not stocked','red']};
@@ -581,6 +623,88 @@ async function runJob(){
     +R.map(r=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div><div class="mt">'+(r.it?esc(r.it.loc)+' · from "'+esc(r.text)+'"':'Not in inventory')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="nums"><span class="tag '+lab[r.st][1]+'">'+lab[r.st][0]+'</span><div class="note">need '+fmtQ(r.qty)+(r.it?' · have '+fmtQ(r.have)+' '+esc(r.it.unit):'')+'</div></div></div>').join('');
   if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
 }
+
+
+/* ---------- Blueprint takeoff ---------- */
+const DEV=[
+ ['Receptacles',[['rec15','Duplex receptacle, 15A'],['rec20','Duplex receptacle, 20A'],['gfci','GFCI receptacle'],['wp','Weatherproof (outdoor) receptacle'],['r240','240V receptacle (range, dryer, EV)']]],
+ ['Switches',[['sw1','Single-pole switch'],['sw3','3-way switch'],['sw4','4-way switch'],['dim','Dimmer']]],
+ ['Lights and fans',[['can6','Recessed light, 6 in'],['can4','Recessed light, 4 in'],['fix','Surface or pendant fixture'],['fan','Ceiling fan'],['exh','Bath exhaust fan']]],
+ ['Other',[['smoke','Smoke or smoke/CO alarm'],['data','Data or TV outlet']]],
+ ['Panel breakers',[['b15','15A 1-pole breaker'],['b15a','15A AFCI breaker'],['b20','20A 1-pole breaker'],['b20a','20A AFCI breaker'],['b30','30A 2-pole breaker'],['b50','40 or 50A 2-pole breaker']]]];
+const DEVKEYS=DEV.flatMap(g=>g[1].map(d=>d[0]));
+let planImgs=[],counts={};
+function renderDev(){
+  $('devtable').innerHTML=DEV.map(g=>'<div class="devh">'+g[0]+'</div>'+g[1].map(([k,l])=>'<div class="dev'+(counts[k]?' has':'')+'"><span class="nm">'+l+'</span><input type="number" inputmode="numeric" min="0" id="dv-'+k+'" data-dev="'+k+'" value="'+(counts[k]||0)+'" aria-label="'+l+'"></div>').join('')).join('');
+}
+function renderSheets(){$('sheets').innerHTML=planImgs.map((p,i)=>'<button class="thumb '+(p.on?'on':'off')+'" data-sheet="'+i+'"><img alt="" src="'+p.url+'"><span>'+esc(p.name)+(p.on?'':' (skip)')+'</span></button>').join('');
+  $('planmsg').textContent=planImgs.length?planImgs.filter(p=>p.on).length+' of '+planImgs.length+' sheets selected. Tap a sheet to skip it (for example, non-electrical pages).':''}
+function loadScript(src){return new Promise((res,rej)=>{const e=document.createElement('script');e.src=src;e.onload=res;e.onerror=rej;document.head.appendChild(e)})}
+async function toBlob(c){return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
+async function addPlanFiles(files){
+  for(const f of files){
+    if(f.type==='application/pdf'||/\.pdf$/i.test(f.name)){
+      $('planmsg').textContent='Opening the PDF…';
+      try{if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+        const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const n=Math.min(pdf.numPages,20);
+        for(let i=1;i<=n;i++){$('planmsg').textContent='Reading page '+i+' of '+n+'…';const pg=await pdf.getPage(i);const v0=pg.getViewport({scale:1});const sc=Math.min(3,2200/Math.max(v0.width,v0.height));const v=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=v.width;c.height=v.height;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:cx,viewport:v}).promise;const b=await toBlob(c);planImgs.push({blob:b,url:URL.createObjectURL(b),name:'Page '+i,on:true})}
+        if(pdf.numPages>20)toast('Only the first 20 pages were loaded')}
+      catch(e){toast('Could not open that PDF here. Try screenshots of the electrical sheets.')}
+    }else if(f.type.startsWith('image/')){
+      try{const i=await loadImg(f);const sc=Math.min(1,2200/Math.max(i.width,i.height));const c=document.createElement('canvas');c.width=Math.round(i.width*sc);c.height=Math.round(i.height*sc);c.getContext('2d').drawImage(i,0,0,c.width,c.height);const b=await toBlob(c);planImgs.push({blob:b,url:URL.createObjectURL(b),name:f.name.replace(/\.[^.]+$/,'').slice(0,18)||'Sheet',on:true})}catch(e){toast('Could not read '+f.name)}
+    }
+  }
+  renderSheets();
+}
+async function countPlan(){
+  const imgs=planImgs.filter(p=>p.on);
+  if(!imgs.length){toast('Add the plan sheets first');return}
+  if(!sample){$('planmsg').textContent='Reading a blueprint needs Claude, which is only available when this app is opened in Claude. You can still type the counts below.';return}
+  if(imgs.length>8){toast('Using the first 8 selected sheets. Run the rest separately.')}
+  const use=imgs.slice(0,8);
+  $('plango').disabled=true;$('planmsg').textContent='Claude is reading '+use.length+' sheet'+(use.length>1?'s':'')+'. This can take a minute…';
+  const keys=DEV.flatMap(g=>g[1]).map(([k,l])=>k+' = '+l).join('\n');
+  try{
+    const r=await sample.json('You are an experienced electrical estimator doing a device takeoff for an electrical contractor. The images are sheets from a building plan set. Use the electrical sheets (power, lighting, panel schedules); ignore pages that are not electrical. Count each device symbol, using the plan legend when there is one. Do not double count a device that appears on two sheets. Read the panel schedule for breakers; if there is no panel schedule, leave breaker counts at 0.\nCount these keys:\n'+keys+'\nReturn only JSON: {"sheets":["sheet number and title you used"],"counts":{"key":number},"rooms":[{"room":"name","summary":"short list, e.g. 4 rec15, 1 gfci, 2 can6"}],"notes":["anything unclear or assumed, short"],"confidence":"high"|"medium"|"low"}',{images:use.map(p=>p.blob),modelTier:'complex'});
+    counts={};for(const k of DEVKEYS){const v=Number(r?.counts?.[k]);if(v>0)counts[k]=Math.round(v)}
+    renderDev();
+    $('planmsg').textContent='Claude counted '+Object.values(counts).reduce((a,b)=>a+b,0)+' devices and breakers'+(r?.confidence?' ('+r.confidence+' confidence)':'')+'. Check the counts below before ordering.';
+    const rooms=Array.isArray(r?.rooms)?r.rooms:[],notes=Array.isArray(r?.notes)?r.notes:[],sh=Array.isArray(r?.sheets)?r.sheets:[];
+    $('planrooms').innerHTML=(rooms.length||notes.length)?'<details open><summary>What Claude saw</summary>'+(sh.length?'<p class="note">Sheets used: '+sh.map(esc).join(', ')+'</p>':'')+'<div class="hist">'+rooms.map(x=>'<div><span><b>'+esc(x.room)+'</b></span><span>'+esc(x.summary)+'</span></div>').join('')+'</div>'+(notes.length?'<ul class="note">'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'')+'</details>':'';
+  }catch(e){$('planmsg').textContent='Claude could not read the sheets ('+(e?.message||e?.code||'error')+'). Try fewer or clearer sheets.'}
+  $('plango').disabled=false;
+}
+function buildFromCounts(){
+  for(const k of DEVKEYS){const v=parseFloat(($('dv-'+k)||{}).value);counts[k]=v>0?v:0}
+  const A=k=>parseFloat($('a-'+k).value)||0;const waste=1+A('waste')/100;
+  const out=new Map();
+  const add=(code,qty,text,note)=>{if(!qty)return;const it=code&&findCode(code);const key=it?it.id:text;const o=out.get(key)||{text:text||(it&&it.name),qty:0,id:it?it.id:null,note:note||''};o.qty+=qty;out.set(key,o)};
+  const c=k=>counts[k]||0;
+  const box1=c('rec15')+c('rec20')+c('gfci')+c('wp')+c('sw1')+c('sw3')+c('sw4')+c('dim');
+  add('SE1023',c('rec15'),'15A duplex receptacle');add('SE1024',c('rec20'),'20A duplex receptacle');add('SE1025',c('gfci')+c('wp'),'GFCI receptacle');add('SE1054',c('wp'),'In-use weatherproof cover');
+  add('SE1055',c('r240'),'240V receptacle','check each appliance rating');add('SE1018',c('r240'),'4 in square box');
+  add('SE1026',c('sw1'),'Single-pole switch');add('SE1027',c('sw3'),'3-way switch');add(null,c('sw4'),'4-way switch');add(null,c('dim'),'LED-rated dimmer');
+  add('SE1021',box1,'1-gang new-work box','one per device');add('SE1028',box1,'1-gang Decora plate');
+  add('SE1045',c('can6'),'6 in LED wafer');add('SE1046',c('can4'),'4 in LED wafer');add(null,c('fix'),'Surface or pendant fixture','per fixture schedule');
+  add('SE1022',c('fix')+c('fan')+c('smoke'),'Ceiling box','fan-rated box assumed');add(null,c('fan'),'Ceiling fan','often owner-supplied');add(null,c('exh'),'Bath exhaust fan');
+  add('SE1052',c('smoke'),'Hardwired smoke/CO alarm');add('SE1051',Math.ceil(c('data')*50/1000),'Cat6 cable, 1000 ft box','about 50 ft per outlet');add(null,c('data'),'Low-voltage mounting bracket');
+  const recFt=(c('rec15')+c('rec20')+c('gfci')+c('wp'))*A('rec')*waste,swFt=(c('sw1')+c('dim')+c('sw3')+c('sw4'))*A('sw')*waste,ltFt=(c('can6')+c('can4')+c('fix')+c('fan')+c('exh'))*A('lt')*waste;
+  const w12=$('a-recw').value==='12'?recFt:0,w14=(w12?0:recFt)+swFt+ltFt;
+  add('SE1004',Math.ceil(w12/250),'12/2 NM-B, 250 ft','about '+Math.round(w12)+' ft');add('SE1005',Math.ceil(w14/250),'14/2 NM-B, 250 ft','about '+Math.round(w14)+' ft');
+  const trav=(c('sw3')+c('sw4'))*A('sw')*waste+c('smoke')*A('lt')*waste;add(null,Math.ceil(trav/250),'14/3 NM-B, 250 ft','3-way travelers and alarm interconnect, about '+Math.round(trav)+' ft');
+  add('SE1006',Math.ceil(c('r240')*40/125),'10/3 NM-B, 125 ft','about 40 ft per 240V outlet; size to the appliance');
+  add('SE1034',Math.ceil((box1+c('can6')+c('can4')+c('fix')+c('fan')+c('exh')+c('smoke'))*A('nuts')/100),'Yellow wire nuts, box of 100');
+  add(null,c('b15'),'Homeline 15A 1-pole breaker');add(null,c('b15a'),'Homeline 15A AFCI breaker');add('SE1031',c('b20'),'Homeline 20A 1-pole breaker');add('SE1032',c('b20a'),'Homeline 20A AFCI breaker');add('SE1033',c('b30'),'Homeline 30A 2-pole breaker');add(null,c('b50'),'Homeline 40 or 50A 2-pole breaker');
+  const lines=[...out.values()].map(o=>({...o,qty:Math.ceil(o.qty)}));
+  if(!lines.length){toast('Add some counts first');return}
+  $('jobtext').value=($('jobname').value||'Job')+' (from blueprint)\n'+lines.map(l=>l.text+' - '+l.qty+(l.id?' '+byId(l.id).unit:'')+(l.note?'   ('+l.note+')':'')).join('\n');
+  $('jobeng').textContent='Built from the device counts with the assumptions above. Wire is a rough estimate.';
+  showJob(lines);$('jobout').scrollIntoView({behavior:'smooth'});
+}
+$('planfile').onchange=async e=>{await addPlanFiles([...e.target.files]);e.target.value=''};
+$('plango').onclick=countPlan;$('buildlist').onclick=buildFromCounts;
+document.addEventListener('input',e=>{const k=e.target.dataset?.dev;if(k){counts[k]=parseFloat(e.target.value)||0;e.target.parentNode.classList.toggle('has',counts[k]>0)}});
+renderDev();
 
 /* ---------- Setup ---------- */
 function renderSetup(){
@@ -636,6 +760,8 @@ document.addEventListener('click',e=>{
   if(d.copylink){navigator.clipboard?.writeText(tagLink(byId(d.copylink))).then(()=>toast('Tag link copied'),()=>toast('Copy was blocked here'));return}
   if(d.nfcdone){put('items',{...byId(d.nfcdone),nfc:true});detail(d.nfcdone);render();toast('Marked as tagged');return}
   if(t.id==='copytags'){const tl=S.items.filter(x=>x.kind==='tool').map(x=>x.code+'  '+x.name+'\n'+tagLink(x)).join('\n\n');navigator.clipboard?.writeText(tl).then(()=>toast('All tool tag links copied'),()=>toast('Copy was blocked here'));return}
+  if(d.jmode){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',b===t));const pl=d.jmode==='plan';$('jm-plan').hidden=!pl;$('jm-list').hidden=pl;$('jm-list2').hidden=pl;return}
+  if('sheet' in d){const p=planImgs[+d.sheet];p.on=!p.on;renderSheets();return}
   if(t.id==='seeddb'){seedShared(t);return}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.photo&&t.files[0])setPhoto(t.dataset.photo,t.files[0])});
