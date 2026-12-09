@@ -255,7 +255,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
       </div>
     </div>
     <div>
-      <div class="search"><input id="q" type="search" placeholder="Search name, part number or code" autocomplete="off"><label class="btn blue" for="addphoto" aria-label="Add an item from a photo of the package side with the most printing" style="gap:6px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</label><input type="file" id="addphoto" accept="image/*" capture="environment" hidden><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
+      <div class="search"><input id="q" type="search" placeholder="Search, e.g. 3/4 emt conn or romex" autocomplete="off"><label class="btn blue" for="addphoto" aria-label="Add an item from a photo of the package side with the most printing" style="gap:6px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</label><input type="file" id="addphoto" accept="image/*" capture="environment" hidden><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
       <div class="chips" id="cats"></div>
       <div class="countrow"><div class="note" id="count"></div><button class="btn alt small" id="lblbtn" hidden>Print QR labels</button></div>
       <div class="list" id="list"></div>
@@ -416,7 +416,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
     <p>The map shows the storage spots in walking order: <b>Front left corner, Shelf 1 to 3, Back left corner, Back wall, Back right corner, Shelf 4 to 9, Front right corner</b>. The walk goes down the left column and back up the right one. A <b>red handle</b> means something on that spot is low. Trucks and the job site are listed as chips under the map.</p>
     <ul>
       <li>Tap a spot to list what is on it (top shelf to bottom). <b>Show all</b> clears it.</li>
-      <li><b>Search</b> finds a name, part number, code or note.</li>
+      <li><b>Search</b> finds a name, part number, code or note. Words can be in any order, and it understands sizes written different ways (<b>3/4"</b>, <b>3/4</b>, <b>.75</b>, <b>three quarter</b>) and trade shorthand like <b>conn</b>, <b>cplg</b>, <b>ss</b>, <b>romex</b>, <b>j-box</b>, <b>smurf</b>, <b>sealtite</b>, <b>greenfield</b>, <b>unistrut</b> and <b>outlet</b>. Small typos are forgiven. When few items match, <b>Close matches</b> shows items missing just one word of a longer search. <b>Ask Claude to find it</b> (or <b>Not it? Ask Claude</b> under a longer list) has Claude look through the whole stock list for what you meant and suggest the nearest thing if it is not stocked. It costs a few cents per tap, and the answer is remembered until you reload.</li>
       <li>Category chips filter the list: <b>Low</b> shows everything at or below its minimum.</li>
       <li><b>Photo</b> adds an item from a picture of its box (<a href="#help-photoadd">how</a>). <b>+ Item</b> adds one by hand.</li>
       <li><b>Print QR labels</b> appears when a spot is selected (<a href="#help-labels">how</a>).</li>
@@ -747,6 +747,69 @@ let signedIn=null; // {email,name,pid} once signed in to the shared database
 function renderWho(){const w=$('who');const cur=signedIn?.pid||localStorage.getItem(meKey)||'p1';w.innerHTML=S.people.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');w.value=S.people.some(p=>p.id===cur)?cur:(S.people[0]||{}).id||'';
   w.hidden=!!signedIn;$('whobtn').hidden=!signedIn;if(signedIn)$('whoname').textContent=signedIn.name}
 
+/* ---------- Forgiving part search: any word order, sizes, trade abbreviations, small typos ---------- */
+const SYN={conn:'connector',conns:'connector',connecter:'connector',cplg:'coupling',coupler:'coupling',coup:'coupling',cpl:'coupling',romex:'nm',nmb:'nm',jbox:'junction',jb:'junction',junc:'junction',
+  recep:'receptacle',recept:'receptacle',outlet:'receptacle',gfi:'gfci',smurf:'ent',smurftube:'ent',sealtite:'liquidtight',seal:'liquidtight',lfmc:'liquidtight',lt:'liquidtight',liquid:'liquidtight',
+  greenfield:'flexible',fmc:'flexible',flex:'flexible',rigid:'grc',rmc:'grc',imc:'grc',thinwall:'emt',ss:'set',setscrew:'set',comp:'compression',compr:'compression',rt:'raintight',ell:'elbow',el:'elbow',elb:'elbow',
+  unistrut:'strut',uni:'strut',zip:'cable',ziptie:'cable',tywrap:'cable',tyrap:'cable',tr:'tamper',wr:'weatherproof',wp:'weatherproof',ko:'knockout',kos:'knockout',bush:'bushing',
+  sammy:'sammys',sammies:'sammys',allthread:'all',plt:'plate',cvr:'cover',sq:'square',oct:'octagon',ext:'extension',decorator:'decora',deco:'decora',
+  sheetrock:'drywall',scrw:'screw',scr:'screw',wsh:'washer',wash:'washer',anch:'anchor',ac:'mc',bx:'mc',mci:'mc'};
+const NUMW={one:'1',two:'2',three:'3',four:'4',five:'5',six:'6',eight:'8',ten:'10',twelve:'12'};
+const DEC={'.25':'1/4','.375':'3/8','.5':'1/2','.75':'3/4','.125':'1/8','.625':'5/8'};
+const STOP=new Set(['a','an','the','of','for','and','with','in','inch','inches','some','need','i','we','any','do','have','got','x','to','size','sized','ea','each','pc','pcs','piece','pieces']);
+function sNorm(s){
+  s=' '+String(s||'').toLowerCase()+' ';
+  s=s.replace(/[“”″]/g,'"').replace(/[‘’′]/g,"'").replace(/¼/g,' 1/4').replace(/½/g,' 1/2').replace(/¾/g,' 3/4').replace(/°/g,' deg ')
+   .replace(/\bthree[\s-]*quarters?\b/g,'3/4').replace(/\b(a\s+)?quarter\b/g,'1/4').replace(/\b(a\s+)?half\b/g,'1/2').replace(/\bthree[\s-]*eighths?\b/g,'3/8')
+   .replace(/\b(one|two|three|four|five|six|eight|ten|twelve)\b(?=\s*(and|-)?\s*\d|\s*(inch|in\b|"))/g,m=>NUMW[m])
+   .replace(/(\d+)\s*(?:and\s+|-\s*|\s+)(\d{1,2}\/\d+)/g,'$1-$2')        // 1 1/4, 1 and 1/4, 1 - 1/4 -> 1-1/4
+   .replace(/(\d*)(\.\d+)(?=\s*("|in\b|inch|\s|$))/g,(m,w,d)=>DEC[d]?(w&&w!=='0'?w+'-'+DEC[d]:DEC[d]):m) // .75 -> 3/4, 1.25 -> 1-1/4
+   .replace(/(\d)\s*(?:"|''|inch(?:es)?\b|in\b)/g,'$1 ')             // drop inch marks
+   .replace(/(\d)\s*'/g,'$1 ft ')
+   .replace(/\b(\d+)\s*a(mp)?s?\b/g,'$1a').replace(/\b(\d+)\s*v(olts?)?\b/g,'$1v')
+   .replace(/\bj[\s-]?box(es)?\b/g,'junction box').replace(/\bset[\s-]?screw\b/g,'set screw').replace(/\bliquid[\s-]?tight\b/g,'liquidtight').replace(/\brain[\s-]?tight\b/g,'raintight')
+   .replace(/\bweather[\s-]?proof\b/g,'weatherproof').replace(/\bknock[\s-]?out\b/g,'knockout').replace(/\bnm[\s-]?b\b/g,'nm').replace(/\bso[\s-]?cord\b/g,'so cord').replace(/\b(\d+)[\s-]?gang\b/g,'$1gang')
+   .replace(/\bone[\s-]?hole\b/g,'1hole').replace(/\b1[\s-]hole\b/g,'1hole').replace(/\bdrop[\s-]?in\b/g,'dropin').replace(/\bself[\s-]?tap(ping)?\b/g,'selftap').replace(/\bnail[\s-]?on\b/g,'nailon').replace(/\bsnap[\s-]?in\b/g,'snapin')
+   .replace(/\b(\d+(?:\.\d)?)\s*deg\b/g,'$1deg').replace(/(^|\s)(90|45)(?=\s)/g,'$1$2deg');
+  return s.split(/[^a-z0-9/.\-#]+/).map(w=>w.replace(/^[-.]+|[-.]+$/g,'')).filter(Boolean).flatMap(w=>/^[a-z]+-[a-z]+$/.test(w)?w.split('-'):[w]);
+}
+const isSize=w=>/^\d/.test(w);
+function stem(w){if(isSize(w)||w.length<4)return w;if(/(ches|shes|xes|sses)$/.test(w))return w.slice(0,-2);if(/ies$/.test(w))return w.length>4?w.slice(0,-3)+'y':w.slice(0,-1);if(/[^s]s$/.test(w))return w.slice(0,-1);return w}
+const canon=w=>{w=stem(w);return SYN[w]||w};
+function qTokens(q){return sNorm(q).filter(w=>!STOP.has(w)).map(canon).filter(w=>w&&w!=='deg'&&w!=='ft')}
+function iTokens(x){if(x._st&&x._sk===x.name+x.part+x.notes+x.cat)return x._st;
+  const nm=new Set(sNorm(x.name+' '+(x.part||'')+' '+(x.mfr||'')+' '+(x.code||'')).map(canon)),ex=new Set(sNorm((x.notes||'')+' '+(x.cat||'')+' '+(x.vendor||'')).map(canon));
+  // NM = Romex = cable; MC connectors are connectors; "boxes" in Boxes category
+  Object.defineProperty(x,'_st',{value:{nm,ex},writable:true,configurable:true,enumerable:false});Object.defineProperty(x,'_sk',{value:x.name+x.part+x.notes+x.cat,writable:true,configurable:true,enumerable:false});return x._st}
+function lev1(a,b){if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else if(a[i+1]===b[j]&&a[i]===b[j+1]){i+=2;j+=2}else{i++;j++}}return e+(a.length-i)+(b.length-j)<=1}
+function tokHit(t,set){if(set.has(t))return 1;if(isSize(t))return 0;
+  for(const w of set){if(isSize(w))continue;if(t.length>=3&&w.startsWith(t))return .9;if(t.length>=5&&w.length>=5&&lev1(t,w))return .8;if(t.length>=6&&w.length>=4&&t.startsWith(w))return .7}return 0}
+// returns {score, all} : all=true when every word in the query is found somewhere on the item
+function smartScore(x,Q){const {nm,ex}=iTokens(x);let s=0,hit=0;
+  for(const t of Q){const a=tokHit(t,nm);if(a){s+=a*2;hit++;continue}const b=tokHit(t,ex);if(b){s+=b;hit++}}
+  return {score:s+(hit===Q.length?100:0),hit,all:hit===Q.length}}
+function smartSearch(items,q){const raw=String(q||'').trim().toLowerCase();if(!raw)return {rows:items,close:[]};
+  const Q=qTokens(raw);
+  const exact=items.filter(x=>(x.code&&String(x.code).toLowerCase()===raw)||(x.part&&String(x.part).toLowerCase()===raw));if(exact.length)return {rows:exact,close:[]};
+  if(!Q.length)return {rows:items.filter(x=>(x.name+' '+x.part+' '+x.mfr+' '+x.code+' '+(x.notes||'')).toLowerCase().includes(raw)),close:[]};
+  const sc=items.map(x=>({x,r:smartScore(x,Q)})).filter(o=>o.r.hit);
+  const rows=sc.filter(o=>o.r.all).sort((a,b)=>b.r.score-a.r.score).map(o=>o.x);
+  // close matches: when the query has 2+ words, items that miss only one word (but never one that has the wrong size and nothing else)
+  const need=Q.length>=3?Q.length-1:Q.length;const sizes=Q.filter(isSize);
+  const close=Q.length<2?[]:sc.filter(o=>!o.r.all&&o.r.hit>=Math.max(1,need)&&(o.r.hit>sizes.length)).sort((a,b)=>b.r.hit-a.r.hit||b.r.score-a.r.score).map(o=>o.x).slice(0,12);
+  return {rows,close}}
+
+// "Ask Claude" fallback: Claude maps a plain-language request onto the stock list. One small call per tap, cached per search.
+const AIF={};let aifBusy='';
+async function askFind(q){q=q.trim();if(!q)return;const key=q.toLowerCase();
+  if(!sample){toast('Ask Claude runs on the live app');return}
+  if(AIF[key]){renderStock();return}
+  aifBusy=key;renderStock();
+  try{const cat=S.items.map(x=>[x.id,x.name,x.part||'',x.cat||'',x.notes||''].join(' | ')).join('\n');
+    const r=await sample.json('An electrician at an electrical contractor searched the warehouse inventory for: "'+q+'"\nThe plain word search found nothing useful. Match the request to the items below (id | name | part | category | notes). Think like an electrician: trade slang, abbreviations, sizes written different ways (3/4" = 3/4 = .75 = three-quarter), and parts that would do the same job. Return only JSON: {"ids":[up to 8 item ids, best first, only ids from the list],"note":"one short sentence: what you think they meant, and if nothing in stock fits, say so and name what to look for or order"}\nItems:\n'+cat,{modelTier:'default',effort:'low'});
+    const ids=(Array.isArray(r?.ids)?r.ids:[]).filter(id=>byId(id));AIF[key]={ids,note:String(r?.note||'')}}
+  catch(e){AIF[key]={ids:[],note:'Claude could not search right now ('+(e?.message||'no answer')+'). Try again in a minute.',err:true}}
+  finally{if(aifBusy===key)aifBusy='';renderStock()}}
 function renderStock(){
   const mats=S.items;
   const A=areas(),h2=Math.ceil(A.length/2),RT=new Set(A.slice(h2));
@@ -759,11 +822,20 @@ function renderStock(){
   $('subp').innerHTML=others.map(l=>{const at=mats.filter(x=>x.loc===l||(x.trucks&&x.trucks[l]>0));const low=at.filter(isLow).length;return '<button class="chip'+(F.loc===l?' on':'')+'" data-shelf="'+esc(l)+'">'+(low?'<i class="dot"></i>':'')+esc(l)+' · '+at.length+'</button>'}).join('');
   $('cats').innerHTML=['','Low'].concat(CATS).map(c=>'<button class="chip'+(F.cat===c?' on':'')+'" data-cat="'+esc(c)+'">'+(c||'All')+(c==='Low'?' ('+S.items.filter(isLow).length+')':'')+'</button>').join('');
   const q=F.q.toLowerCase().trim();
-  const rows=mats.filter(x=>(!F.loc||x.loc===F.loc||(x.trucks&&x.trucks[F.loc]>0))&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code+' '+(x.notes||'')).toLowerCase().includes(q)))
-    .sort((a,b)=>(isLow(b)-isLow(a))||(F.loc?lvRank(a)-lvRank(b):0)||a.name.localeCompare(b.name));
+  const pool=mats.filter(x=>(!F.loc||x.loc===F.loc||(x.trucks&&x.trucks[F.loc]>0))&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat)));
+  const sr=smartSearch(pool,q);
+  const rows=q?sr.rows:pool.sort((a,b)=>(isLow(b)-isLow(a))||(F.loc?lvRank(a)-lvRank(b):0)||a.name.localeCompare(b.name));
   const lb=$('lblbtn');if(lb){lb.hidden=!F.loc;lb.textContent='Print QR labels for '+F.loc;lb.dataset.labels=F.loc||''}
   $('count').textContent=rows.length+' item'+(rows.length===1?'':'s')+(F.loc?' on '+F.loc:'')+(F.cat?' · '+F.cat:'');
-  $('list').innerHTML=rows.length?rows.map(rowHtml).join(''):'<div class="empty">Nothing here. Try another shelf or clear the search.</div>';
+  let extra='';
+  if(q){const ai=AIF[q],shown=new Set(rows.map(x=>x.id));
+    if(ai){const its=ai.ids.map(byId).filter(x=>x&&!shown.has(x.id));its.forEach(x=>shown.add(x.id));
+      extra+='<div class="banner" style="margin-top:12px"><b>Claude\'s picks</b>'+(ai.note?'<div class="note" style="color:inherit;margin-top:4px">'+esc(ai.note)+'</div>':'')+'</div>'+its.map(rowHtml).join('')}
+    const close=sr.close.filter(x=>!shown.has(x.id));
+    if(close.length&&rows.length<6)extra+='<div class="note" style="margin:14px 0 6px"><b>Close matches</b> (all but one word)</div>'+close.map(rowHtml).join('');
+    if(!ai&&q.length>=3)extra+='<div class="btns" style="margin:12px 0"><button class="btn '+(rows.length<3?'blue':'alt small')+'" id="aifind"'+(aifBusy===q?' disabled':'')+'>'+(aifBusy===q?'Asking Claude…':(rows.length<3?'Ask Claude to find “'+esc(F.q.trim())+'”':'Not it? Ask Claude'))+'</button></div>'}
+  $('list').innerHTML=(rows.length?rows.map(rowHtml).join(''):(extra?'':'<div class="empty">Nothing here. Try another shelf or clear the search.</div>'))+(rows.length||!q?'':'<div class="empty" style="padding:12px 0">No exact match'+(F.loc||F.cat?' on this filter':'')+'.</div>')+extra;
+  const af=$('aifind');if(af)af.onclick=()=>askFind(F.q);
 }
 function rowHtml(x){
   if(x.kind==='tool'){const o=x.out;return '<button class="row" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc([(x.mfr+' '+x.part).trim(),x.code].filter(Boolean).join(' · '))+(x.nfc?' · NFC':'')+(x.tracker?' · '+esc(x.tracker):'')+'</div></span><span class="q">'+(o?'<span class="tag blue">'+esc(pname(o.who))+'</span><small>'+ago(o.since)+'</small>':'<span class="tag grey">In</span><small>'+esc(where(x))+'</small>')+'</span></button>'}
@@ -911,7 +983,7 @@ function scanResult(code,photoFile){
   const out=$('scanres');const x=findCode(code||'');
   if(!code){out.innerHTML='<div class="card"><b>No barcode found in that photo.</b><p class="note">Try again closer, flat on, with good light. Or type the code above.</p>'+(sample?'<div class="btns"><button class="btn alt" id="askid">Ask Claude what this is</button><button class="btn alt" id="askadd">New item from this photo</button></div>':'')+'</div>';if(sample&&photoFile){$('askid').onclick=()=>identify(photoFile);$('askadd').onclick=()=>addFromPhoto(photoFile)}return}
   if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px">'+(standalone&&sb&&/^\d{8,14}$/.test(String(code).trim())?'<button class="btn blue" data-upc="'+esc(code)+'">Look up this UPC</button>':'')+'<button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div><p class="note" id="upcmsg"></p></div>';
-    const draw=()=>{const q=$('linkq').value.toLowerCase();$('linkl').innerHTML=S.items.filter(i=>!q||i.name.toLowerCase().includes(q)).slice(0,6).map(i=>'<button class="row" data-link="'+esc(i.id)+'" data-code="'+esc(code)+'">'+icon(i)+'<span><div class="nm">'+esc(i.name)+'</div><div class="mt">'+esc(i.loc)+'</div></span><span class="q note">Link</span></button>').join('')};$('linkq').oninput=draw;draw();return}
+    const draw=()=>{const q=$('linkq').value.toLowerCase();$('linkl').innerHTML=smartSearch(S.items,q).rows.slice(0,6).map(i=>'<button class="row" data-link="'+esc(i.id)+'" data-code="'+esc(code)+'">'+icon(i)+'<span><div class="nm">'+esc(i.name)+'</div><div class="mt">'+esc(i.loc)+'</div></span><span class="q note">Link</span></button>').join('')};$('linkq').oninput=draw;draw();return}
   const tool=x.kind==='tool';
   let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(where(x))+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(tot(x))+' '+esc(x.unit)+' on hand'+(tq(x)?' ('+fmtQ(x.qty)+' warehouse)':''))+'</div></div></div>';
   if(tool||scanMode==='tool'){h+=tool?(x.out?'<button class="btn blue" data-checkin="'+esc(x.id)+'" data-quick="1">Check in to '+esc(x.loc)+'</button>':'<button class="btn blue" data-checkout="'+esc(x.id)+'" data-quick="1">Check out to '+esc(pname($('who').value))+'</button>'):'<p class="note">This is a material, not a tool. Switch to Use stock or Receive.</p>'}
@@ -1352,7 +1424,7 @@ function makeSample(){
   const call=async(input,opts={})=>{const {data}=await sb.auth.getSession();if(!data.session)throw {code:'http_401',message:'Sign in first'};
     const images=await Promise.all((opts.images||[]).map(jpegB64));
     const prompt=typeof input==='string'?input:input.map(m=>m.content).join('\n\n');
-    const r=await fetch('/api/claude',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({prompt,images,effort:opts.modelTier==='complex'?'high':'medium'})});
+    const r=await fetch('/api/claude',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token},body:JSON.stringify({prompt,images,effort:opts.effort||(opts.modelTier==='complex'?'high':'medium')})});
     const j=await r.json().catch(()=>({}));if(!r.ok)throw {code:'http_'+r.status,message:j.error||'Claude request failed'};return {text:j.text||'',truncated:!!j.truncated}};
   call.json=async(input,opts)=>{const {text}=await call(input,opts);const m=text.match(/\{[\s\S]*\}|\[[\s\S]*\]/);return JSON.parse(m?m[0]:text)};
   return call;
