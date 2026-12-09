@@ -173,6 +173,8 @@ textarea{min-height:200px;resize:vertical;line-height:1.4}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);font-weight:600}
 .form .w{grid-column:1/-1}
+.countrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.btn.small{padding:6px 12px;font-size:14px;min-height:0}
+.lblrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.lblrow input{width:22px;height:22px}
 .upcrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.form .upcrow label.btn{flex-direction:row;font-size:15px;color:var(--ink,inherit)}.upcrow .note{flex:1 1 180px}
 .hist{font-size:14px;border-top:1px solid var(--line);margin-top:8px}
 .hist div{padding:7px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
@@ -231,7 +233,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
     <div>
       <div class="search"><input id="q" type="search" placeholder="Search name, part number or code" autocomplete="off"><label class="btn blue" for="addphoto" aria-label="Add an item from a photo of the package side with the most printing" style="gap:6px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</label><input type="file" id="addphoto" accept="image/*" capture="environment" hidden><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
       <div class="chips" id="cats"></div>
-      <div class="note" id="count"></div>
+      <div class="countrow"><div class="note" id="count"></div><button class="btn alt small" id="lblbtn" hidden>Print QR labels</button></div>
       <div class="list" id="list"></div>
       <p class="note">Sample inventory: names, counts, prices and people are made up for the prototype.</p>
     </div>
@@ -365,6 +367,8 @@ const APP_URL='https://claude.ai/artifact/3vCCpyVqPDmadbYUTNznEv';
 const TRACKERS=['','AirTag','ONE-KEY','Tile'];
 let standalone=false,sb=null;
 const tagLink=it=>(standalone?location.origin+'/':APP_URL)+'#item-'+it.id;
+const shelfLink=l=>(standalone?location.origin+'/':APP_URL)+'#shelf-'+encodeURIComponent(l);
+const scanKey=x=>x.code||tagLink(x);
 const SHELVES=[...Array(10)].map((_,i)=>'A'+(i+1)).concat([...Array(10)].map((_,i)=>'B'+(i+1)));
 const OTHER=['Wire cage','Conduit rack','Tool crib','Truck 1','Truck 2','Truck 3','Job site'];
 const SHELFNAME={A1:'Wire nuts, connectors',A2:'Screws, bolts',A3:'Anchors, ties',A4:'EMT fittings',A5:'Straps, hangers',A6:'Tape, lube',A7:'Panels',A8:'Low voltage',A9:'Smoke, CO',A10:'Raceway',B1:'4" boxes, rings',B2:'Device boxes',B3:'Receptacles',B4:'Switches, plates',B5:'QO breakers',B6:'Homeline breakers',B7:'Downlights',B8:'Fixtures',B9:'Weatherproof',B10:'Specialty'};
@@ -527,6 +531,7 @@ function renderStock(){
   const q=F.q.toLowerCase().trim();
   const rows=mats.filter(x=>(!F.loc||x.loc===F.loc||(x.trucks&&x.trucks[F.loc]>0))&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code).toLowerCase().includes(q)))
     .sort((a,b)=>(isLow(b)-isLow(a))||a.name.localeCompare(b.name));
+  const lb=$('lblbtn');if(lb){lb.hidden=!F.loc;lb.textContent='Print QR labels for '+F.loc;lb.dataset.labels=F.loc||''}
   $('count').textContent=rows.length+' item'+(rows.length===1?'':'s')+(F.loc?' on '+F.loc:'')+(F.cat?' · '+F.cat:'');
   $('list').innerHTML=rows.length?rows.map(rowHtml).join(''):'<div class="empty">Nothing here. Try another shelf or clear the search.</div>';
 }
@@ -591,7 +596,7 @@ function detail(id){
   openSheet('<div class="dh">'+icon(x)+'<div><h2>'+esc(x.name)+'</h2><div class="mt">'+esc(x.mfr)+' '+esc(x.part)+'</div><div style="margin-top:6px"><span class="tag grey">'+esc(x.loc)+'</span> <span class="tag grey">'+esc(x.cat)+'</span></div></div></div>'+act
    +(tool?'<div class="card"><b class="cond" style="font-size:20px">Tag and tracker</b><p class="note" style="margin:4px 0 8px">'+(x.nfc?'NFC tag on the tool. ':'No NFC tag yet. ')+'Write this link to an on-metal NFC sticker (free NFC Tools app: Write, Add a record, URL) and stick it on the tool:</p><div style="font-size:14px;overflow-wrap:anywhere;background:var(--steel);padding:8px 10px;border-radius:8px">'+esc(tagLink(x))+'</div><div class="btns" style="margin-top:8px"><button class="btn sm alt" data-copylink="'+esc(id)+'">Copy tag link</button>'+(x.nfc?'':'<button class="btn sm alt" data-nfcdone="'+esc(id)+'">Mark tag installed</button>')+'</div><p class="note" style="margin:10px 0 0">'+(x.tracker?'Tracker: <b>'+esc(x.tracker)+'</b>. For its live location, open '+(x.tracker==='AirTag'?'Find My':x.tracker==='ONE-KEY'?'the Milwaukee ONE-KEY app':'the Tile app')+'. This app shows only where it was last checked in or out.':'No tracker. Add one in Edit details if this tool is costly or tends to go missing.')+'</p></div>':'')
    +'<div class="kv"><div><span>Code</span><b>'+esc(x.code||'none')+'</b></div>'+(tool?'':'<div><span>Vendor</span><b>'+esc(x.vendor||'not set')+'</b></div><div><span>Unit cost</span><b>'+(x.cost?money(x.cost):'not set')+'</b></div><div><span>Value on hand</span><b>'+(x.cost?money(x.cost*tot(x)):'–')+'</b></div>')+'</div>'
-   +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+(x.code&&window.qrcode?'<div class="qr" aria-label="QR label">'+qrSvg(x.code)+'</div>':'')+'<div class="btns" style="flex-direction:column;align-items:stretch;flex:1"><a class="btn alt" href="'+esc(sheetUrl)+'" target="_blank" rel="noopener">'+(x.sheet?'Data sheet':'Find data sheet')+'</a><label class="btn alt" for="d-photo">'+(x.photo?'Replace photo':'Add photo')+'</label><input type="file" id="d-photo" accept="image/*" hidden data-photo="'+esc(id)+'">'+(tool?'':'<button class="btn alt" data-toorder="'+esc(id)+'">Add to reorder list</button>')+'<button class="btn alt" data-edit="'+esc(id)+'">Edit details</button></div></div>'
+   +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+(window.qrcode?'<div class="qr" aria-label="QR label">'+qrSvg(x.code||tagLink(x))+'</div>':'')+'<div class="btns" style="flex-direction:column;align-items:stretch;flex:1"><a class="btn alt" href="'+esc(sheetUrl)+'" target="_blank" rel="noopener">'+(x.sheet?'Data sheet':'Find data sheet')+'</a><label class="btn alt" for="d-photo">'+(x.photo?'Replace photo':'Add photo')+'</label><input type="file" id="d-photo" accept="image/*" hidden data-photo="'+esc(id)+'">'+(tool?'':'<button class="btn alt" data-toorder="'+esc(id)+'">Add to reorder list</button>')+'<button class="btn alt" data-edit="'+esc(id)+'">Edit details</button><button class="btn alt" data-labels="'+esc(x.loc)+'" data-only="'+esc(id)+'">Print a QR label</button></div></div>'
    +'<h3 class="sect" style="font-size:19px">Recent activity</h3><div class="hist">'+(hist.length?hist.map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+(actWord[l.act]||l.act)+(l.act==='out'||l.act==='in'?'':' '+fmtQ(l.qty))+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join(''):'<div><span class="note">No activity yet</span></div>')+'</div>');
 }
 let newPhoto='';
@@ -670,8 +675,9 @@ async function decode(file){
   if(window.ZXing){try{const hints=new Map();hints.set(ZXing.DecodeHintType.TRY_HARDER,true);const r=await new ZXing.BrowserMultiFormatReader(hints).decodeFromImageUrl(c.toDataURL('image/jpeg',.92));return r.getText()}catch(e){}}
   return null;
 }
-function findCode(code){const c=codeKey(code);return S.items.find(x=>codeKey(x.code)===c)||S.items.find(x=>(x.part||'').toUpperCase()===c)}
+function findCode(code){const lm=String(code||'').match(/#item-([\w-]+)/);if(lm)return byId(lm[1])||null;const c=codeKey(code);return S.items.find(x=>codeKey(x.code)===c)||S.items.find(x=>(x.part||'').toUpperCase()===c)}
 function scanResult(code,photoFile){
+  const sm=String(code||'').match(/#shelf-(.+)$/);if(sm){goShelf(decodeURIComponent(sm[1]));return}
   const out=$('scanres');const x=findCode(code||'');
   if(!code){out.innerHTML='<div class="card"><b>No barcode found in that photo.</b><p class="note">Try again closer, flat on, with good light. Or type the code above.</p>'+(sample?'<div class="btns"><button class="btn alt" id="askid">Ask Claude what this is</button><button class="btn alt" id="askadd">New item from this photo</button></div>':'')+'</div>';if(sample&&photoFile){$('askid').onclick=()=>identify(photoFile);$('askadd').onclick=()=>addFromPhoto(photoFile)}return}
   if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px">'+(standalone&&sb&&/^\d{8,14}$/.test(String(code).trim())?'<button class="btn blue" data-upc="'+esc(code)+'">Look up this UPC</button>':'')+'<button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div><p class="note" id="upcmsg"></p></div>';
@@ -686,7 +692,7 @@ async function identify(file){
   const out=$('scanres');out.innerHTML='<div class="card">Asking Claude…</div>';
   try{const cat=S.items.map(x=>({id:x.id,name:x.name,mfr:x.mfr,part:x.part}));
     const r=await sample.json('This photo was taken in an electrical contractor\'s warehouse to identify an item. Read any barcode digits, part numbers or brand text, and pick the best match from this catalog: '+JSON.stringify(cat)+'\nReturn only JSON: {"id": catalog id or null, "seen": "what the label says, short", "confidence": "high"|"medium"|"low"}',{images:[file],modelTier:'default'});
-    if(r&&r.id&&byId(r.id)){scanResult(byId(r.id).code);$('scanres').insertAdjacentHTML('afterbegin','<p class="note">Claude matched this from the label ('+esc(r.seen||'')+', '+esc(r.confidence||'')+' confidence). Check it is right.</p>')}
+    if(r&&r.id&&byId(r.id)){scanResult(scanKey(byId(r.id)));$('scanres').insertAdjacentHTML('afterbegin','<p class="note">Claude matched this from the label ('+esc(r.seen||'')+', '+esc(r.confidence||'')+' confidence). Check it is right.</p>')}
     else out.innerHTML='<div class="card"><b>Claude could not match it.</b><p class="note">It read: '+esc(r?.seen||'nothing useful')+'</p></div>'}
   catch(e){out.innerHTML='<div class="card">Claude is not available right now ('+esc(e?.message||e?.code||'error')+').</div>'}
 }
@@ -721,6 +727,44 @@ async function addFromPhoto(file){
   $('pn').insertAdjacentHTML('afterbegin','<div class="banner" style="margin-top:40px">'+(photo?'<img src="'+esc(photo)+'" alt="" style="float:right;width:64px;height:64px;object-fit:cover;border-radius:8px;margin-left:8px">':'')+(src?'Filled in from '+src+(L.confidence||U.confidence?' ('+esc(U.confidence||L.confidence)+' confidence)':'')+'. ':'Nothing could be read automatically. ')+esc(warn)+(dupPart?' <b>Heads up:</b> part '+esc(part)+' looks like <b>'+esc(dupPart.name)+'</b>, already in inventory.':'')+' '+(code?'':' <b>Next:</b> tap <b>Photo the UPC</b> below to add the barcode and fill any blanks.')+' Check it, count what\'s on the shelf, then save.</div>');
 }
 $('addphoto').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addFromPhoto(f)};
+
+/* ---------- QR labels: shelf-edge / bin labels for items with no UPC ---------- */
+const isUpc=c=>/^\d{8,14}$/.test(String(c||'').trim());
+const LBL={l5160:{name:'Avery 5160 / 8160 (30 per sheet, 1 x 2-5/8 in)',cols:3,rows:10,w:189,h:72,left:13.5,top:36,gx:9,gy:0},
+  l5163:{name:'Avery 5163 / 8163 (10 per sheet, 2 x 4 in)',cols:2,rows:5,w:288,h:144,left:11.25,top:36,gx:13.5,gy:0}};
+function labelSheet(loc,only){
+  const at=S.items.filter(x=>only?x.id===only:(x.loc===loc||(x.trucks&&x.trucks[loc]>0))).sort((a,b)=>a.name.localeCompare(b.name));
+  const fmt=localStorage.getItem('se-lblfmt')||'l5160';
+  openSheet('<h2 style="font-size:28px;margin-bottom:4px">QR labels'+(only?'':' for '+esc(loc))+'</h2><p class="note" style="margin-top:0">Each label has a QR code, the item name and the shelf. Scanning it in the app (Scan tab, or the iPhone camera) opens the item so stock can be taken out.'+(only?'':' Items without a UPC are checked; items with one can be scanned by their barcode instead.')+'</p>'
+   +(only?'':'<label class="lblrow"><input type="checkbox" id="lblshelf" checked><span><b>Shelf label for '+esc(loc)+'</b><div class="mt">Opens the whole shelf</div></span></label>')
+   +at.map(x=>'<label class="lblrow"><input type="checkbox" class="lblit" value="'+esc(x.id)+'"'+(only||!isUpc(x.code)?' checked':'')+'><span><b>'+esc(x.name)+'</b><div class="mt">'+esc([x.part,x.code?(isUpc(x.code)?'UPC '+x.code:x.code):'no code'].filter(Boolean).join(' · '))+'</div></span></label>').join('')
+   +(at.length||only?'':'<p class="note">No items on this shelf yet.</p>')
+   +'<div class="form" style="margin-top:12px"><label class="w">Label sheet<select id="lblfmt">'+Object.entries(LBL).map(([k,v])=>'<option value="'+k+'"'+(k===fmt?' selected':'')+'>'+v.name+'</option>').join('')+'</select></label><label>Start at label #<input id="lblstart" type="number" inputmode="numeric" min="1" value="1"></label><label>Copies of each<input id="lblcopies" type="number" inputmode="numeric" min="1" value="1"></label></div>'
+   +'<div class="btns" style="margin-top:14px"><button class="btn blue" id="lblgo" data-loc="'+esc(loc)+'">Make label PDF</button></div><p class="note" id="lblmsg">Print at 100% (Actual size), not "fit to page".</p>');
+}
+async function makeLabels(){
+  const msg=$('lblmsg'),loc=$('lblgo').dataset.loc,fk=$('lblfmt').value,F2=LBL[fk];try{localStorage.setItem('se-lblfmt',fk)}catch(e){}
+  const L=[];if($('lblshelf')?.checked)L.push({title:'SHELF '+loc,sub:SHELFNAME[loc]||'Scan to see everything on this shelf',url:shelfLink(loc),big:1});
+  const copies=Math.max(1,Math.min(50,parseInt($('lblcopies').value)||1));
+  document.querySelectorAll('.lblit:checked').forEach(c=>{const x=byId(c.value);if(x)for(let k=0;k<copies;k++)L.push({title:x.name,sub:[x.part,x.mfr].filter(Boolean).join(' · '),loc:x.loc,url:tagLink(x)})});
+  if(!L.length){msg.textContent='Pick at least one label.';return}
+  try{msg.textContent='Building the PDF…';if(!window.jspdf)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    if(!window.qrcode)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js');
+    const doc=new window.jspdf.jsPDF({unit:'pt',format:'letter'});const per=F2.cols*F2.rows;let pos=Math.max(0,(parseInt($('lblstart').value)||1)-1)%per;
+    L.forEach((b,i)=>{if(i&&pos===0)doc.addPage();const c=pos%F2.cols,r=Math.floor(pos/F2.cols),x0=F2.left+c*(F2.w+F2.gx),y0=F2.top+r*(F2.h+F2.gy);
+      const pad=F2.h>100?10:5,qs=F2.h-2*pad,q=qrcode(0,'M');q.addData(b.url);q.make();const n=q.getModuleCount(),m=qs/n;doc.setFillColor(0,0,0);
+      for(let yy=0;yy<n;yy++)for(let xx=0;xx<n;xx++)if(q.isDark(yy,xx))doc.rect(x0+pad+xx*m,y0+pad+yy*m,m+.05,m+.05,'F');
+      const tx=x0+pad*2+qs,tw=F2.w-(tx-x0)-pad,big=F2.h>100;let ty=y0+pad+(big?16:9);
+      doc.setFont('helvetica','bold');doc.setFontSize(b.big?(big?24:15):(big?14:9));const tl=doc.splitTextToSize(asc(b.title),tw).slice(0,b.big?1:(big?3:3));doc.text(tl,tx,ty);ty+=tl.length*(b.big?(big?26:15):(big?16:10));
+      doc.setFont('helvetica','normal');doc.setFontSize(big?10:7);if(b.sub){const sl=doc.splitTextToSize(asc(b.sub),tw).slice(0,2);doc.text(sl,tx,ty);}
+      if(b.loc){doc.setFont('helvetica','bold');doc.setFontSize(big?16:10);doc.text(asc(b.loc),x0+F2.w-pad,y0+F2.h-pad,{align:'right'})}
+      pos=(pos+1)%per});
+    const blob=doc.output('blob'),url=URL.createObjectURL(blob),fn='QR labels '+(loc||'')+'.pdf';
+    msg.innerHTML=L.length+' label'+(L.length===1?'':'s')+' ready. <a href="'+url+'" download="'+esc(fn)+'" target="_blank" rel="noopener">Open the PDF</a>. Print at 100% (Actual size).';
+    window.__lblPdf=blob;
+    const w=window.open(url,'_blank');if(!w)msg.insertAdjacentHTML('beforeend',' (Your browser blocked the pop-up; tap the link.)');
+  }catch(e){msg.textContent='Could not make the PDF: '+(e?.message||e)}
+}
 
 /* ---------- Job check ---------- */
 const SAMPLEJOB=`Hansen basement finish (sample list)
@@ -1333,17 +1377,20 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[da
 /* ---------- Routing and events ---------- */
 const VIEWS=['stock','tools','scan','reorder','job','setup'];
 function deep(){const h=location.hash.slice(1);return h.startsWith('item-')?byId(h.slice(5)):null}
-function view(){const h=location.hash.slice(1);if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
+function view(){const h=location.hash.slice(1);if(h.startsWith('shelf-'))return 'stock';if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
 function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===v));
   if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();if(v==='job')renderJobs();badges();renderJobList();
   $('mode').textContent='Inventory · '+(shared?'shared, live':standalone&&sb?'signing in…':'saved on this device')}
 addEventListener('hashchange',()=>{render();scrollTo(0,0);openDeep()});
-function openDeep(){const x=deep();if(x)detail(x.id)}
+function openDeep(){const h=location.hash.slice(1);if(h.startsWith('shelf-')){goShelf(decodeURIComponent(h.slice(6)));return}const x=deep();if(x)detail(x.id)}
+function goShelf(l){if(!S.locs.includes(l)&&!SHELVES.includes(l)){toast('Shelf '+l+' is not set up');return}F.loc=l;F.cat='';F.q='';if($('q'))$('q').value='';if(location.hash!=='#stock')location.hash='stock';else renderStock();setTimeout(()=>$('count')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;const d=t.dataset;
   if(d.act==='close')return closeSheet();
   if(d.go){location.hash=d.go;return}
+  if(t.matches('[data-labels]')){labelSheet(d.labels,d.only||'');return}
+  if(t.id==='lblgo'){makeLabels();return}
   if('shelf' in d){F.loc=F.loc===d.shelf?'':d.shelf;if(!d.shelf)F.loc='';renderStock();if(F.loc&&innerWidth<900)$('q').scrollIntoView({behavior:'smooth'});return}
   if('cat' in d){F.cat=d.cat;renderStock();return}
   if(d.open)return detail(d.open);
@@ -1359,11 +1406,11 @@ document.addEventListener('click',e=>{
     const x=byId(d.move),y={...x,trucks:{...(x.trucks||{})}};const have=f?(+y.trucks[f]||0):y.qty;if(q>have){toast('Only '+fmtQ(have)+' there');return}
     if(f)y.trucks[f]=have-q;else y.qty-=q;if(to)y.trucks[to]=(+y.trucks[to]||0)+q;else y.qty+=q;
     put('items',y);log(y,'move',q,'',(f||'Warehouse')+' to '+(to||'Warehouse'));toast('Moved '+fmtQ(q)+' '+y.unit+' to '+(to||'the warehouse'));render();detail(y.id);return}
-  if(d.use){change(d.use,'use',n(),job(),from());d.quick?scanResult(byId(d.use).code):detail(d.use);return}
-  if(d.add){change(d.add,'add',n(),job(),from());d.quick?scanResult(byId(d.add).code):detail(d.add);return}
+  if(d.use){change(d.use,'use',n(),job(),from());d.quick?scanResult(scanKey(byId(d.use))):detail(d.use);return}
+  if(d.add){change(d.add,'add',n(),job(),from());d.quick?scanResult(scanKey(byId(d.add))):detail(d.add);return}
   if(d.count){change(d.count,'adjust',n(),'',from());detail(d.count);return}
-  if(d.checkout){const x=byId(d.checkout);const who=($('d-who')||$('who')).value;const jb=job()||lastJob;put('items',{...x,out:{who,since:Date.now(),job:jb}});log(x,'out',1,jb);toast(x.name+' checked out to '+pname(who));render();d.quick?scanResult(x.code):detail(x.id);return}
-  if(d.checkin){const x=byId(d.checkin);const loc=($('d-loc')||{}).value||x.loc;put('items',{...x,out:null,loc});log(x,'in',1,'');toast(x.name+' checked in to '+loc);render();d.quick?scanResult(x.code):detail(x.id);return}
+  if(d.checkout){const x=byId(d.checkout);const who=($('d-who')||$('who')).value;const jb=job()||lastJob;put('items',{...x,out:{who,since:Date.now(),job:jb}});log(x,'out',1,jb);toast(x.name+' checked out to '+pname(who));render();d.quick?scanResult(scanKey(x)):detail(x.id);return}
+  if(d.checkin){const x=byId(d.checkin);const loc=($('d-loc')||{}).value||x.loc;put('items',{...x,out:null,loc});log(x,'in',1,'');toast(x.name+' checked in to '+loc);render();d.quick?scanResult(scanKey(x)):detail(x.id);return}
   if(d.toorder){const x=byId(d.toorder);put('items',{...x,reorderQty:Math.max(1,Math.ceil(x.par-x.qty))});render();toast('Added to the reorder list');return}
   if(d.ordered){const x=byId(d.ordered);const q=parseFloat($('rq-'+x.id).value)||0;if(!q)return;put('items',{...x,onOrder:q,reorderQty:0});log(x,'order',q,'');render();toast('Marked '+fmtQ(q)+' '+x.unit+' as ordered');return}
   if(d.recv){const x=byId(d.recv);change(x.id,'recv',x.onOrder,'');return}
