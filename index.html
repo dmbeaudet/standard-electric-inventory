@@ -870,13 +870,25 @@ function renderJob(){const L=lastRes;if(!L)return;const R=L.R,job=L.job;
     +'<h2 class="sect">Ask about this job</h2>'
     +(sample?'<p class="note">Ask about the findings, or give direction for substitutes, for example "use 20A receptacles instead of 15A" or "swap the Homeline breakers for QO". Substitutes are marked on the list and in the reports.</p>':'<p class="note">Questions and substitutes need Claude, which runs on the live app.</p>')
     +'<div class="hist" id="jqa">'+L.qa.map(x=>'<div style="display:block"><b>Q: '+esc(x.q)+'</b><br><span style="white-space:pre-wrap">'+esc(x.a)+'</span></div>').join('')+'</div>'
-    +(sample?'<div class="form"><label class="w">Your question or direction<textarea id="jq" style="min-height:70px"></textarea></label></div><div class="btns" style="margin-top:8px"><button class="btn blue" id="jqgo">Ask</button></div>':'');
+    +(sample?'<div class="form"><label class="w">Your question or direction<textarea id="jq" style="min-height:70px"></textarea></label></div><div class="btns" style="margin-top:8px"><button class="btn blue" id="jqgo">Ask</button><button class="btn alt" id="jqmic" aria-pressed="false">🎤 Speak</button></div><p class="note" id="jqmicmsg"></p>':'');
   if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
-  if($('jqgo'))$('jqgo').onclick=()=>askJob($('jqgo'));
+  if($('jqgo'))$('jqgo').onclick=()=>{if(rec){rec.onresult=null;rec.stop()}askJob($('jqgo'))};
+  if($('jqmic'))$('jqmic').onclick=()=>dictate($('jqmic'),$('jq'),$('jqmicmsg'));
   if($('savetojob'))$('savetojob').onclick=saveToJobSheet;
   const sig=sigOf(L);if(L.jobId&&sig!==L.sig){L.sig=sig;saveCheck(L)}
 }
 const sigOf=L=>JSON.stringify([L.R.map(r=>r.sub?r.sub.at:0),L.qa.length,!!L.risk]);
+/* Dictation: Web Speech API (Safari on iPhone, Chrome). Falls back to a hint about the keyboard microphone */
+let rec=null;
+function dictate(btn,box,msg){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(rec){rec.stop();return}
+  if(!SR){msg.textContent='Voice typing is not available in this browser. Tap in the box and use the microphone key on the keyboard instead.';box.focus();return}
+  const base=box.value.trim();let fin='';const r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;
+  const done=()=>{rec=null;btn.textContent='🎤 Speak';btn.classList.remove('blue');btn.classList.add('alt');btn.setAttribute('aria-pressed','false')};
+  r.onresult=e=>{let tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t;else tmp+=t}box.value=[base,(fin+tmp).trim()].filter(Boolean).join(' ')};
+  r.onerror=e=>{msg.textContent=e.error==='not-allowed'||e.error==='service-not-allowed'?'The microphone is blocked. Allow it for this site in Settings, or tap in the box and use the microphone key on the keyboard.':e.error==='no-speech'?'Did not hear anything. Tap Speak and try again.':'Voice typing stopped ('+e.error+').'};
+  r.onend=()=>{done();if(/^Listening/.test(msg.textContent))msg.textContent=box.value.trim()?'Check the words, then tap Ask.':''};
+  try{r.start();rec=r;msg.textContent='Listening… tap Stop when you are done.';btn.textContent='■ Stop';btn.classList.remove('alt');btn.classList.add('blue');btn.setAttribute('aria-pressed','true')}catch(e){done();msg.textContent='Could not start voice typing. Use the microphone key on the keyboard instead.'}}
 function setSub(i,nl,reason){const L=lastRes,r=L.R[i];const orig=r.sub?r.sub.orig:{text:r.text,qty:r.qty,id:r.it?r.it.id:null,note:r.note||''};const from=r.sub?r.sub.from:fmtQ(r.qty)+' '+(r.it?r.it.unit+' ':'')+lineName(r);
   const n=evalLine({text:r.text,qty:nl.qty,id:nl.id||null,note:r.note||''});if(!n.it&&nl.text)n.text=nl.text;
   n.sub={from,reason:reason||'',by:pname($('who').value),at:Date.now(),orig};L.R[i]=n;L.risk=null;
