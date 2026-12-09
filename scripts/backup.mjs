@@ -49,22 +49,27 @@ async function list(prefix) {
   return all;
 }
 const exists = p => stat(p).then(() => true, () => false);
-try {
-  for (const f of await list("")) {
-    if (f.id) continue; // top level holds one folder per job
-    for (const o of await list(f.name)) {
-      if (!o.id) continue;
-      const path = f.name + "/" + o.name, dest = join(out, "prints", path);
-      summary.prints.total++;
-      if (await exists(dest)) continue;
-      if ((o.metadata?.size || 0) > 95 * 1024 * 1024) { summary.prints.skipped.push(path + " (over GitHub's 100 MB file limit)"); continue; }
-      const r = await fetch(`${base}/storage/v1/object/prints/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: H });
-      if (!r.ok) { summary.prints.skipped.push(path + " (HTTP " + r.status + ")"); continue; }
-      await mkdir(dirname(dest), { recursive: true });
-      await writeFile(dest, Buffer.from(await r.arrayBuffer()));
-      summary.prints.new++;
-    }
+// Walk every folder: <job id>/<print> and <job id>/exports/<check>-pdf|xlsx (saved job PDF and Excel).
+// Prints never change, so each is copied once. Saved PDF/Excel files are replaced when someone
+// taps "Make a new PDF/Excel", so they are copied again every run (they are small).
+async function walk(prefix) {
+  for (const o of await list(prefix)) {
+    const path = prefix ? prefix + "/" + o.name : o.name;
+    if (!o.id) { await walk(path); continue; } // a folder
+    if (!prefix) continue; // top level holds one folder per job
+    const dest = join(out, "prints", path), saved = path.split("/").includes("exports");
+    summary.prints.total++;
+    if (!saved && await exists(dest)) continue;
+    if ((o.metadata?.size || 0) > 95 * 1024 * 1024) { summary.prints.skipped.push(path + " (over GitHub's 100 MB file limit)"); continue; }
+    const r = await fetch(`${base}/storage/v1/object/prints/${path.split("/").map(encodeURIComponent).join("/")}`, { headers: H });
+    if (!r.ok) { summary.prints.skipped.push(path + " (HTTP " + r.status + ")"); continue; }
+    await mkdir(dirname(dest), { recursive: true });
+    await writeFile(dest, Buffer.from(await r.arrayBuffer()));
+    summary.prints.new++;
   }
+}
+try {
+  await walk("");
 } catch (e) {
   if (/404|not found|Bucket/i.test(e.message)) console.log("prints bucket not created yet, skipping");
   else throw e;
@@ -77,6 +82,7 @@ Written every week by the "Weekly backup" GitHub Action. Last run: ${summary.at}
 
 - \`data/*.json\`: every row of each database table (items, people, log, meta, jobs, staff). Earlier weeks are in this branch's history.
 - \`prints/<job id>/\`: every uploaded print, copied once.
+- \`prints/<job id>/exports/\`: the job summary PDF and Excel saved with each material check (latest version; earlier versions are in this branch's history).
 
 To restore a table, the office (or Claude) can upsert these rows back into Supabase with the secret key.
 `);

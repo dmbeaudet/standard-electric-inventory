@@ -90,7 +90,7 @@ Supabase pauses a free project after about a week with no activity. The app has 
 
 ## 9. Weekly backups to GitHub
 
-Every Sunday night a GitHub Action copies every database table (as JSON) and every uploaded print to a branch called **backups** in this repo. Each week is a new commit, so older weeks stay in the branch history. Vercel ignores that branch.
+Every Sunday night a GitHub Action copies every database table (as JSON), every uploaded print, and the job summary PDF and Excel files saved with each check to a branch called **backups** in this repo. Each week is a new commit, so older weeks stay in the branch history. Vercel ignores that branch.
 
 It needs two secrets, added once:
 
