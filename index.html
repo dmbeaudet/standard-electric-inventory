@@ -225,7 +225,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
       </div>
     </div>
     <div>
-      <div class="search"><input id="q" type="search" placeholder="Search name, part number or code" autocomplete="off"><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
+      <div class="search"><input id="q" type="search" placeholder="Search name, part number or code" autocomplete="off"><label class="btn blue" for="addphoto" aria-label="Add an item from a photo of the box or label" style="gap:6px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</label><input type="file" id="addphoto" accept="image/*" capture="environment" hidden><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
       <div class="chips" id="cats"></div>
       <div class="note" id="count"></div>
       <div class="list" id="list"></div>
@@ -590,23 +590,25 @@ function detail(id){
    +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+(x.code&&window.qrcode?'<div class="qr" aria-label="QR label">'+qrSvg(x.code)+'</div>':'')+'<div class="btns" style="flex-direction:column;align-items:stretch;flex:1"><a class="btn alt" href="'+esc(sheetUrl)+'" target="_blank" rel="noopener">'+(x.sheet?'Data sheet':'Find data sheet')+'</a><label class="btn alt" for="d-photo">'+(x.photo?'Replace photo':'Add photo')+'</label><input type="file" id="d-photo" accept="image/*" hidden data-photo="'+esc(id)+'">'+(tool?'':'<button class="btn alt" data-toorder="'+esc(id)+'">Add to reorder list</button>')+'<button class="btn alt" data-edit="'+esc(id)+'">Edit details</button></div></div>'
    +'<h3 class="sect" style="font-size:19px">Recent activity</h3><div class="hist">'+(hist.length?hist.map(l=>'<div><span><b>'+esc(pname(l.who))+'</b> '+(actWord[l.act]||l.act)+(l.act==='out'||l.act==='in'?'':' '+fmtQ(l.qty))+(l.job?' · '+esc(l.job):'')+'</span><span>'+ago(l.ts)+'</span></div>').join(''):'<div><span class="note">No activity yet</span></div>')+'</div>');
 }
-function editForm(id,kind,code,pre){
-  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:kind==='tool'?'Tool crib':'A1',qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null,...(pre||{})};
+let newPhoto='';
+function editForm(id,kind,code,pre){if(!pre?.photo&&!id)newPhoto='';
+  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:kind==='tool'?'Tool crib':(localStorage.getItem('se-addloc')||'A1'),qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null,...(pre||{})};
   const f=(k,l,t,w)=>'<label'+(w?' class="w"':'')+'>'+l+'<input id="e-'+k+'" type="'+(t||'text')+'"'+(t==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(x[k])+'"></label>';
   openSheet('<h2 style="font-size:28px;margin-bottom:12px">'+(id?'Edit item':'New '+(x.kind==='tool'?'tool':'item'))+'</h2><div class="form">'+f('name','Name','text',1)
    +'<label>Category<select id="e-cat">'+CATS.map(c=>'<option'+(c===x.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></label><label>Location<select id="e-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'
    +f('mfr','Manufacturer')+f('part','Part number')+(x.kind==='tool'?'':f('qty','On hand','number')+f('unit','Unit (ea, box, roll, stick, ft)')+f('min','Reorder at (min)','number')+f('par','Order up to (full)','number')+f('vendor','Vendor')+f('cost','Unit cost $','number'))
    +(x.kind==='tool'?'<label>NFC tag on tool<select id="e-nfc"><option value="0">Not yet</option><option value="1"'+(x.nfc?' selected':'')+'>Installed</option></select></label><label>Tracker<select id="e-tracker">'+TRACKERS.map(t=>'<option value="'+t+'"'+(t===(x.tracker||'')?' selected':'')+'>'+(t||'None')+'</option>').join('')+'</select></label>':'')
    +f('code','UPC or label code','text',1)+f('sheet','Data sheet link (https://…)','url',1)+'</div>'
-   +'<div class="btns" style="margin-top:14px"><button class="btn blue" data-save="'+esc(x.id)+'" data-kind="'+x.kind+'">Save</button>'+(id?'<button class="btn alt red" data-del="'+esc(id)+'">Delete</button>':'')+'</div>');
+   +'<div class="btns" style="margin-top:14px"><button class="btn blue" data-save="'+esc(x.id)+'" data-kind="'+x.kind+'">Save</button>'+(!id&&pre?.photo?'<button class="btn alt" data-save="" data-kind="'+x.kind+'" data-next="1">Save and photo the next one</button>':'')+(id?'<button class="btn alt red" data-del="'+esc(id)+'">Delete</button>':'')+'</div>');
 }
-function saveForm(id,kind){
+function saveForm(id,kind,next){
   const g=k=>{const e=$('e-'+k);return e?e.value.trim():undefined};const n=k=>{const v=parseFloat(g(k));return isFinite(v)?v:0};
   const old=id?byId(id):null;
-  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet')};
+  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:newPhoto||''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet')};
   if(kind!=='tool'){Object.assign(x,{qty:n('qty'),unit:g('unit')||'ea',min:n('min'),par:n('par')||n('min'),vendor:g('vendor'),cost:n('cost')})}else Object.assign(x,{qty:1,unit:'ea',min:0,par:1,nfc:g('nfc')==='1',tracker:g('tracker')||''});
   if(old&&old.qty!==x.qty)log(x,'adjust',x.qty);
-  put('items',x);detail(x.id);render();toast('Saved');
+  if(!old){newPhoto='';try{localStorage.setItem('se-addloc',x.loc)}catch(e){}if(x.qty)log(x,'add',x.qty,'','')}
+  put('items',x);render();if(next){closeSheet();toast('Saved '+x.name+'. Take the next photo.');$('addphoto').click();return}detail(x.id);toast('Saved');
 }
 
 /* quantity changes, all through one place */
@@ -639,7 +641,7 @@ async function decode(file){
 function findCode(code){const c=codeKey(code);return S.items.find(x=>codeKey(x.code)===c)||S.items.find(x=>(x.part||'').toUpperCase()===c)}
 function scanResult(code,photoFile){
   const out=$('scanres');const x=findCode(code||'');
-  if(!code){out.innerHTML='<div class="card"><b>No barcode found in that photo.</b><p class="note">Try again closer, flat on, with good light. Or type the code above.</p>'+(sample?'<button class="btn alt" id="askid">Ask Claude what this is</button>':'')+'</div>';if(sample&&photoFile)$('askid').onclick=()=>identify(photoFile);return}
+  if(!code){out.innerHTML='<div class="card"><b>No barcode found in that photo.</b><p class="note">Try again closer, flat on, with good light. Or type the code above.</p>'+(sample?'<div class="btns"><button class="btn alt" id="askid">Ask Claude what this is</button><button class="btn alt" id="askadd">New item from this photo</button></div>':'')+'</div>';if(sample&&photoFile){$('askid').onclick=()=>identify(photoFile);$('askadd').onclick=()=>addFromPhoto(photoFile)}return}
   if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px">'+(standalone&&sb&&/^\d{8,14}$/.test(String(code).trim())?'<button class="btn blue" data-upc="'+esc(code)+'">Look up this UPC</button>':'')+'<button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div><p class="note" id="upcmsg"></p></div>';
     const draw=()=>{const q=$('linkq').value.toLowerCase();$('linkl').innerHTML=S.items.filter(i=>!q||i.name.toLowerCase().includes(q)).slice(0,6).map(i=>'<button class="row" data-link="'+esc(i.id)+'" data-code="'+esc(code)+'">'+icon(i)+'<span><div class="nm">'+esc(i.name)+'</div><div class="mt">'+esc(i.loc)+'</div></span><span class="q note">Link</span></button>').join('')};$('linkq').oninput=draw;draw();return}
   const tool=x.kind==='tool';
@@ -656,6 +658,37 @@ async function identify(file){
     else out.innerHTML='<div class="card"><b>Claude could not match it.</b><p class="note">It read: '+esc(r?.seen||'nothing useful')+'</p></div>'}
   catch(e){out.innerHTML='<div class="card">Claude is not available right now ('+esc(e?.message||e?.code||'error')+').</div>'}
 }
+
+/* ---------- Add an item from a photo of the box or label ---------- */
+async function addFromPhoto(file){
+  openSheet('<h2 style="font-size:26px;margin:6px 0 4px">Reading the box…</h2><p class="note" id="apmsg">Looking for a barcode.</p>');
+  const say=t=>{const m=$('apmsg');if(m)m.textContent=t};
+  let code=await decode(file).catch(()=>null);code=code?String(code).trim():'';
+  const dup=code&&findCode(code);
+  if(dup){openSheet('<h2 style="font-size:26px;margin:6px 0 4px">Already in inventory</h2><p>Code '+esc(code)+' is <b>'+esc(dup.name)+'</b> at '+esc(dup.loc)+'.</p><div class="btns"><button class="btn blue" data-open="'+esc(dup.id)+'">Open it to add stock</button></div>');return}
+  const photo=await shrink(file,240,.72).catch(()=>'');
+  const upcOk=c=>/^\d{8,14}$/.test(c)&&standalone&&sb;
+  say(code?'Barcode '+code+'. Reading the label'+(upcOk(code)?' and looking up the UPC (up to a minute)':'')+'…':'No barcode found. Reading the label…');
+  const catNames=S.items.filter(x=>x.kind==='material').slice(0,400).map(x=>x.name);
+  const readLabel=sample?sample.json('This is a photo of a box, bag, reel or label in an electrical contractor\'s warehouse. Read it and describe the product so it can be added to inventory. Use only what you can see on the label; leave a field empty rather than guess. '
+    +'Write a short trade-style name like the ones in this list: '+JSON.stringify(catNames.slice(0,40))+'. Categories: '+JSON.stringify(CATS)+'. '
+    +'Return only JSON: {"name":"","mfr":"brand","part":"manufacturer catalog or part number","upc":"UPC/EAN digits printed under a barcode, digits only, or empty","cat":"one of the categories","unit":"ea|box|bag|roll|reel|stick|ft","pack":"pack quantity like 100 or 500 ft, or empty","seen":"key text you read, short","confidence":"high|medium|low"}',{images:[file],modelTier:'default'}).catch(e=>({err:e?.message||'Claude error'})):Promise.resolve(null);
+  const upcP=upcOk(code)?upcFetch(code).catch(e=>({err:e.message})):Promise.resolve(null);
+  let [lab,up]=await Promise.all([readLabel,upcP]);
+  if(!code&&lab?.upc&&/^\d{8,14}$/.test(String(lab.upc))){code=String(lab.upc);const d2=findCode(code);if(d2){openSheet('<h2 style="font-size:26px;margin:6px 0 4px">Already in inventory</h2><p>UPC '+esc(code)+' on the label is <b>'+esc(d2.name)+'</b> at '+esc(d2.loc)+'.</p><div class="btns"><button class="btn blue" data-open="'+esc(d2.id)+'">Open it to add stock</button></div>');return}
+    if(upcOk(code)){say('Read UPC '+code+' from the label. Looking it up (up to a minute)…');up=await upcFetch(code).catch(e=>({err:e.message}))}}
+  const L=lab&&!lab.err?lab:{},U=up?.found?up.item:{};
+  const pick=(...v)=>v.find(z=>z&&String(z).trim())||'';
+  const part=pick(U.part,L.part),dupPart=part&&S.items.find(x=>x.part&&x.part.toUpperCase()===String(part).toUpperCase());
+  const pack=pick(U.pack,L.pack);let name=pick(U.name,L.name);if(name&&pack&&!new RegExp(String(pack).replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i').test(name))name+=', '+(/^\d+$/.test(pack)?'box of '+pack:pack);
+  const cat=CATS.includes(U.cat)?U.cat:CATS.includes(L.cat)?L.cat:'Misc';
+  const pre={name,mfr:pick(U.mfr,L.mfr),part,cat,unit:pick(U.unit,L.unit,'ea'),sheet:U.sheet||'',vendor:'CED Bozeman',photo};
+  newPhoto=photo;editForm(null,cat==='Tools'?'tool':'material',code,pre);
+  const src=[up?.found?'the UPC lookup'+(up.source==='claude'||up.source==='upcitemdb+claude'?' and a web search':''):'',lab&&!lab.err?'Claude reading the label':''].filter(Boolean).join(' and ');
+  const warn=[up&&up.err?'UPC lookup failed ('+up.err+').':'',up&&!up.err&&!up.found?'No UPC match online.':'',lab?.err?'Claude could not read the label ('+lab.err+').':'',!sample?'Label reading needs Claude, which runs on the live app.':''].filter(Boolean).join(' ');
+  $('pn').insertAdjacentHTML('afterbegin','<div class="banner" style="margin-top:40px">'+(photo?'<img src="'+esc(photo)+'" alt="" style="float:right;width:64px;height:64px;object-fit:cover;border-radius:8px;margin-left:8px">':'')+(src?'Filled in from '+src+(L.confidence||U.confidence?' ('+esc(U.confidence||L.confidence)+' confidence)':'')+'. ':'Nothing could be read automatically. ')+esc(warn)+(dupPart?' <b>Heads up:</b> part '+esc(part)+' looks like <b>'+esc(dupPart.name)+'</b>, already in inventory.':'')+' Check it, count what\'s on the shelf, then save.</div>');
+}
+$('addphoto').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addFromPhoto(f)};
 
 /* ---------- Job check ---------- */
 const SAMPLEJOB=`Hansen basement finish (sample list)
@@ -946,10 +979,11 @@ function stopScan(){try{reader&&reader.reset()}catch(e){}reader=null;$('cam2').h
 $('livego').onclick=liveScan;$('camstop').onclick=stopScan;
 
 
+async function upcFetch(code){const {data}=await sb.auth.getSession();const r=await fetch('/api/upc',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(data.session?.access_token||'')},body:JSON.stringify({upc:code})});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'lookup failed');return j}
 async function lookupUpc(code,btn){
   const msg=$('upcmsg');btn.disabled=true;msg.textContent='Looking up '+code+'. This takes up to a minute…';
-  try{const {data}=await sb.auth.getSession();const r=await fetch('/api/upc',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+(data.session?.access_token||'')},body:JSON.stringify({upc:code})});
-    const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'lookup failed');
+  try{const j=await upcFetch(code);
     if(!j.found){msg.textContent='No match found for '+code+'. Make a new item and fill it in by hand.';btn.disabled=false;return}
     const it=j.item,pack=it.pack?' ('+it.pack+')':'';
     editForm(null,it.cat==='Tools'?'tool':'material',code,{name:(it.name||'')+pack,mfr:it.mfr||'',part:it.part||'',cat:it.cat||'Misc',unit:it.unit||'ea',sheet:it.sheet||'',vendor:'CED Bozeman'});
@@ -1284,7 +1318,7 @@ document.addEventListener('click',e=>{
   if(d.act==='new')return editForm(null,'material');
   if(d.act==='newtool')return editForm(null,'tool');
   if(d.edit)return editForm(d.edit);
-  if('save' in d)return saveForm(d.save,d.kind);
+  if('save' in d)return saveForm(d.save,d.kind,!!d.next);
   if(d.del){t.textContent==='Tap again to delete'?(del('items',d.del),closeSheet(),render(),toast('Deleted')):(t.textContent='Tap again to delete');return}
   if(d.step){const i=$('d-n');i.value=Math.max(0,(parseFloat(i.value)||0)+Number(d.step));return}
   const n=()=>Math.max(0,parseFloat(($('d-n')||{}).value)||0), job=()=>(($('d-job')||{}).value||'').trim();
