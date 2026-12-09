@@ -1,0 +1,44 @@
+name: Fix tool items
+# Makes every item in the Tools category a tool so it shows on the Tools page. Backs up first.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type FIX to write to the live database (anything else = dry run that only reports)'
+        required: false
+        default: 'dry run'
+permissions:
+  contents: write
+concurrency: backup
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Dry run (report only)
+        run: node app/scripts/fix-tools.mjs --dry
+      - name: Back up first
+        if: inputs.confirm == 'FIX'
+        env:
+          REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+        run: |
+          git clone --quiet --branch backups --single-branch "$REPO" bk
+          node app/scripts/backup.mjs bk
+          cd bk
+          git config user.name "backup-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "Backup before tool fix $(date -u +%Y-%m-%d)" || echo "nothing new"
+          git push --quiet origin backups
+      - name: Fix
+        if: inputs.confirm == 'FIX'
+        run: node app/scripts/fix-tools.mjs
