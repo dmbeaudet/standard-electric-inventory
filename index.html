@@ -769,6 +769,9 @@ const TABLES=['items','people','log','meta'];
 const sbq=pr=>pr.then(({error})=>{if(error)throw error});
 const SBDB={collection:c=>({doc:id=>({set:o=>sbq(sb.from(c).upsert({id,data:o,updated_at:new Date().toISOString()})),delete:()=>sbq(sb.from(c).delete().eq('id',id))})}),doc:p=>{const [c,id]=p.split('/');return SBDB.collection(c).doc(id)}};
 async function bootStandalone(){
+  // A sign-in link that failed comes back as #error=...; read it before anything else touches the address
+  const hp=new URLSearchParams(location.hash.slice(1));let linkErr='';
+  if(hp.get('error')||hp.get('error_code')){const c=hp.get('error_code')||'';linkErr=/expired|otp/i.test(c+hp.get('error_description'))?'That sign-in link has expired or was already used. Each new request cancels the earlier emails, so request one link and tap it from the newest email within the hour.':'The sign-in link did not work ('+(hp.get('error_description')||c||hp.get('error')).replace(/\+/g,' ')+'). Request a new one.';try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}}
   let cfg;try{const r=await fetch('/api/config');if(!r.ok)return;cfg=await r.json()}catch(e){return}
   standalone=true;
   if(navigator.mediaDevices?.getUserMedia){$('livebox').hidden=false;$('livenote').textContent='Point the live camera at a barcode or QR label, or take a still photo if the label is hard to read.'}
@@ -778,7 +781,7 @@ async function bootStandalone(){
   $('jobeng').textContent=sample?'Claude will match the list, including messy or handwritten ones.':'';
   const {data}=await sb.auth.getSession();
   sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')showLogin()});
-  if(data.session)startCloud(data.session);else showLogin();
+  if(data.session)startCloud(data.session);else showLogin(linkErr);
 }
 /* Face ID / Touch ID: Supabase passkeys (optional extra next to the email link) */
 const pkKey='se-passkey';
@@ -800,7 +803,7 @@ async function listPasskeys(){const el=$('pklist');if(!el)return;
     if(!L.length)setPk(false)}
   catch(e){el.innerHTML='<div><span>'+esc(pkErr(e,'Could not load your Face ID list.'))+'</span></div>'}}
 function showLogin(msg){
-  openSheet('<span class="lglogo" role="img" aria-label="Standard Electric Company"></span><h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?esc(msg)+' ':'')+'Enter your work email. We\'ll send you a sign-in link. Open the email on this phone and tap Sign in.</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a sign-in link</button></div>'+(canPasskey()?'<div class="btns" style="margin-top:8px"><button class="btn '+(hasPasskey()?'blue':'alt')+'" id="lg-pk">Sign in with Face ID</button></div>':'')+'<p class="note" id="lg-msg"></p>');
+  openSheet('<span class="lglogo" role="img" aria-label="Standard Electric Company"></span><h2 style="font-size:30px;margin:6px 0 6px">Sign in</h2><p class="note">'+(msg?'<b style="color:var(--red)">'+esc(msg)+'</b> ':'')+'Enter your work email. We\'ll send you a sign-in link. Open the email on this phone and tap Sign in.'+(navigator.standalone?' <b>From the Home Screen app:</b> the email link opens in Safari, so you will be signed in there, not here. Use Face ID once it is set up, or use the app in Safari.':'')+'</p><div class="form" style="margin-top:10px"><label class="w">Email<input id="lg-email" type="email" autocomplete="email" inputmode="email"></label><label class="w" id="lg-codebox" hidden>Code from the email<input id="lg-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="lg-go">Email me a sign-in link</button></div>'+(canPasskey()?'<div class="btns" style="margin-top:8px"><button class="btn '+(hasPasskey()?'blue':'alt')+'" id="lg-pk">Sign in with Face ID</button></div>':'')+'<p class="note" id="lg-msg"></p>');
   if($('lg-pk'))$('lg-pk').onclick=async()=>{$('lg-pk').disabled=true;$('lg-msg').textContent='';
     try{const {data,error}=await sb.auth.signInWithPasskey();if(error)throw error;if(!data?.session)throw new Error('no session');setPk(true);startCloud(data.session)}
     catch(e){$('lg-msg').textContent=pkErr(e,'Face ID sign-in did not work. Sign in with the email link, then turn on Face ID in Setup.')}
