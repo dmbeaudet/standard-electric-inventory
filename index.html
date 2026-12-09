@@ -257,7 +257,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
     <div>
       <div class="search"><input id="q" type="search" placeholder="Search, e.g. 3/4 emt conn or romex" autocomplete="off"><label class="btn blue" for="addphoto" aria-label="Add an item from a photo of the package side with the most printing" style="gap:6px"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Photo</label><input type="file" id="addphoto" accept="image/*" capture="environment" hidden><button class="btn" data-act="new" aria-label="Add item">+ Item</button></div>
       <div class="chips" id="cats"></div>
-      <div class="countrow"><div class="note" id="count"></div><button class="btn alt small" id="lblbtn" hidden>Print QR labels</button></div>
+      <div class="countrow"><div class="note" id="count"></div><span class="btns" style="gap:8px"><button class="btn alt small" id="lblbtn" hidden>Print QR labels</button><button class="btn alt small" id="invxls">Export to Excel</button></span></div>
       <div class="list" id="list"></div>
       <p class="note">Sample inventory: names, counts, prices and people are made up for the prototype.</p>
     </div>
@@ -420,6 +420,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
       <li>Category chips filter the list: <b>Low</b> shows everything at or below its minimum.</li>
       <li><b>Photo</b> adds an item from a picture of its box (<a href="#help-photoadd">how</a>). <b>+ Item</b> adds one by hand.</li>
       <li><b>Print QR labels</b> appears when a spot is selected (<a href="#help-labels">how</a>).</li>
+      <li><b>Export to Excel</b> saves the whole inventory as a spreadsheet (on an iPhone, the share sheet opens so you can save it to Files, AirDrop or email it). Tabs: <b>Summary</b> (counts, stock value, and a line per location), <b>Materials</b> (every item in walking order with location, shelf level, warehouse and truck counts, min, full, supplier, cost, value and notes), <b>Low stock</b> with suggested order amounts, <b>Tools</b> (who has what checked out), and one tab per shelf, corner, truck and the job site. It always exports everything, whatever search or filter is on.</li>
     </ul>
     <section id="help-item"><h3>An item's page</h3>
       <ul>
@@ -1620,6 +1621,60 @@ async function orderPdf(btn){
   }catch(e){msg.textContent='Could not build the PDF: '+(e?.message||'error')}
   btn.disabled=false;
 }
+/* Export the whole inventory to Excel: summary, every item in walk order, low stock, tools, and a tab per storage spot or truck */
+async function invXlsx(btn){btn.disabled=true;const old=btn.textContent;btn.textContent='Building…';
+  try{if(!window.ExcelJS)await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+    const now=new Date(),wb=new ExcelJS.Workbook();wb.creator='Standard Electric Inventory';wb.created=now;
+    const HEAD={font:{bold:true,color:{argb:'FFFFFFFF'}},fill:{type:'pattern',pattern:'solid',fgColor:{argb:'FF16181B'}}};
+    const styleHead=(ws,n)=>{const r=ws.getRow(1);for(let i=1;i<=n;i++){r.getCell(i).font=HEAD.font;r.getCell(i).fill=HEAD.fill}r.height=20;ws.views=[{state:'frozen',ySplit:1}];ws.autoFilter={from:{row:1,column:1},to:{row:1,column:n}}};
+    const usd='"$"#,##0.00',RED={color:{argb:'FFCF2A1F'},bold:true};
+    const col=i=>{let s='';while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+    const locIx=l=>{const i=S.locs.indexOf(l);return i<0?999:i};
+    const walk=(a,b)=>locIx(a.loc)-locIx(b.loc)||lvRank(a)-lvRank(b)||a.name.localeCompare(b.name);
+    const mats=S.items.filter(x=>x.kind!=='tool').sort(walk),tools=S.items.filter(x=>x.kind==='tool').sort(walk),trs=truckList();
+    const su=wb.addWorksheet('Summary',{properties:{tabColor:{argb:'FF16181B'}}});
+    // Materials: every column, totals by formula so edits in Excel carry through
+    const ma=wb.addWorksheet('Materials',{properties:{tabColor:{argb:'FF1D5BBF'}}});
+    const mh=[['Location',18],['Level',8],['Item',42],['Category',11],['Part #',14],['Manufacturer',14],['UPC / code',15],['Warehouse',10]].concat(trs.map(t=>[t,9])).concat([['Total',8],['Unit',6],['Min',6],['Full',6],['Low?',7],['On order',9],['Supplier',16],['Unit cost',11],['Value',12],['Notes',40]]);
+    ma.columns=mh.map(([header,width])=>({header,width}));
+    const cWh=8,cTot=9+trs.length,cMin=cTot+2,cLow=cTot+4,cCost=cTot+7,cVal=cTot+8;
+    mats.forEach((x,i)=>{const n=i+2;const row=ma.addRow([x.loc,x.level||'',x.name,x.cat||'',x.part||'',x.mfr||'',x.code||'',+x.qty||0].concat(trs.map(t=>(x.trucks||{})[t]||0)).concat([
+      {formula:'SUM('+col(cWh)+n+':'+col(cTot-1)+n+')',result:tot(x)},x.unit||'',+x.min||0,+x.par||0,{formula:'IF('+col(cTot)+n+'<='+col(cMin)+n+',"LOW","")',result:isLow(x)?'LOW':''},+x.onOrder||0,x.vendor||'',x.cost?+x.cost:null,
+      {formula:'IF('+col(cCost)+n+'="","",'+col(cTot)+n+'*'+col(cCost)+n+')',result:x.cost?tot(x)*x.cost:''},x.notes||'']));
+      row.getCell(cCost).numFmt=usd;row.getCell(cVal).numFmt=usd;row.getCell(cLow).font=RED;row.getCell(cVal+1).alignment={wrapText:true,vertical:'top'}});
+    styleHead(ma,mh.length);const mLast=mats.length+1;
+    const mt=ma.addRow(['Total']);mt.font={bold:true};mt.getCell(cVal).value={formula:'SUM('+col(cVal)+'2:'+col(cVal)+mLast+')'};mt.getCell(cVal).numFmt=usd;
+    // Low stock
+    const low=mats.filter(isLow),lo=wb.addWorksheet('Low stock',{properties:{tabColor:{argb:'FFCF2A1F'}}});
+    lo.columns=[{header:'Item',width:42},{header:'Location',width:18},{header:'Level',width:8},{header:'Have',width:8},{header:'Min',width:6},{header:'Full',width:6},{header:'Suggested order',width:15},{header:'Unit',width:6},{header:'On order',width:9},{header:'Supplier',width:16},{header:'Part #',width:14},{header:'Unit cost',width:11},{header:'Order cost',width:12}];
+    low.forEach((x,i)=>{const n=i+2;const row=lo.addRow([x.name,x.loc,x.level||'',tot(x),+x.min||0,+x.par||0,Math.max(1,Math.ceil((+x.par||0)-tot(x))),x.unit||'',+x.onOrder||0,x.vendor||'',x.part||'',x.cost?+x.cost:null,{formula:'IF(L'+n+'="","",G'+n+'*L'+n+')'}]);row.getCell('L').numFmt=usd;row.getCell('M').numFmt=usd});
+    styleHead(lo,13);if(!low.length)lo.addRow(['Nothing is at or below its minimum.']);
+    // Tools
+    const to=wb.addWorksheet('Tools',{properties:{tabColor:{argb:'FF3C7A3C'}}});
+    to.columns=[{header:'Tool',width:36},{header:'Code',width:10},{header:'Home location',width:18},{header:'Status',width:10},{header:'Checked out to',width:18},{header:'Since',width:14},{header:'Job',width:20},{header:'NFC tag',width:9},{header:'Tracker',width:14},{header:'Manufacturer',width:14},{header:'Model / part #',width:16},{header:'Cost',width:11},{header:'Notes',width:40}];
+    tools.forEach(x=>{const o=x.out;const row=to.addRow([x.name,x.code||'',x.loc,o?'Out':'In',o?pname(o.who):'',o?new Date(o.since):'',o&&o.job||'',x.nfc?'Yes':'',x.tracker||'',x.mfr||'',x.part||'',x.cost?+x.cost:null,x.notes||'']);if(o){row.getCell('D').font={bold:true,color:{argb:'FF1D5BBF'}};row.getCell('F').numFmt='mmm d, yyyy'}row.getCell('L').numFmt=usd});
+    styleHead(to,13);
+    // One tab per spot (warehouse spots in walk order, then trucks and the job site)
+    const used=new Set(['Summary','Materials','Low stock','Tools']);
+    const tabName=l=>{let b=String(l).replace(/[\[\]:*?\/\\]/g,'-').slice(0,31),s=b,k=2;while(used.has(s.toLowerCase())||used.has(s)){s=b.slice(0,28)+' '+k++}used.add(s);return s};
+    const per=[];
+    S.locs.forEach(l=>{const at=S.items.filter(x=>x.loc===l||(x.trucks&&x.trucks[l]>0)).sort(walk);if(!at.length)return;
+      const ws=wb.addWorksheet(tabName(l));ws.columns=[{header:'Level',width:8},{header:'Item',width:42},{header:'Kind',width:9},{header:'Part #',width:14},{header:'UPC / code',width:15},{header:'Qty here',width:9},{header:'Unit',width:6},{header:'Min',width:6},{header:'Low?',width:7},{header:'Notes',width:40}];
+      let value=0,lowN=0;at.forEach(x=>{const onTruck=x.loc!==l;const q=onTruck?x.trucks[l]:(x.kind==='tool'?1:+x.qty||0);if(x.kind!=='tool'&&x.cost)value+=q*x.cost;if(!onTruck&&isLow(x))lowN++;
+        const row=ws.addRow([onTruck?'':x.level||'',x.name,x.kind==='tool'?(x.out?'Tool (out)':'Tool'):'Material',x.part||'',x.code||'',q,x.kind==='tool'?'':x.unit||'',x.kind==='tool'?'':+x.min||0,!onTruck&&isLow(x)?'LOW':'',x.notes||'']);row.getCell('I').font=RED});
+      styleHead(ws,10);per.push([l,SHELFNAME[l]||'',at.length,lowN,value])});
+    // Summary sheet last, now the totals are known
+    su.columns=[{width:30},{width:30},{width:10},{width:10},{width:14}];
+    const stockVal=mats.reduce((s,x)=>s+(x.cost?tot(x)*x.cost:0),0),noCost=mats.filter(x=>!x.cost).length;
+    su.addRows([['Standard Electric - inventory'],['Exported',now.toLocaleString()],['Exported by',meName()],[],['Materials',mats.length],['Tools',tools.length],['Tools checked out',tools.filter(t=>t.out).length],['Materials at or below minimum',low.length],['Stock value (items with a cost)',null],['Materials with no cost set',noCost],[],['Location','What is there','Items','Low','Value']]);
+    su.getCell('A1').font={bold:true,size:16};su.getCell('B9').value={formula:'Materials!'+col(cVal)+(mLast+1),result:stockVal};su.getCell('B9').numFmt=usd;su.getCell('B9').font={bold:true};su.getCell('B8').font=low.length?RED:{};
+    const hr=su.getRow(12);for(let i=1;i<=5;i++){hr.getCell(i).font=HEAD.font;hr.getCell(i).fill=HEAD.fill}
+    per.forEach(p=>{const r=su.addRow(p);r.getCell(5).numFmt=usd;if(p[3])r.getCell(4).font=RED});
+    try{su.addImage(wb.addImage({base64:LOGO,extension:'png'}),{tl:{col:2.2,row:0.2},ext:{width:230,height:Math.round(230/LOGO_AR)}})}catch(e){}
+    const buf=await wb.xlsx.writeBuffer();const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    const name='Standard Electric inventory '+now.toISOString().slice(0,10)+'.xlsx';const m={textContent:''};await deliver(blob,name,btn,m);if(m.textContent)toast(m.textContent)}
+  catch(e){toast('Could not build the spreadsheet: '+(e?.message||'error'))}
+  btn.disabled=false;btn.textContent=old}
 async function jobXlsx(btn){
   const L=lastRes;if(!L)return;btn.disabled=true;const msg=$('exportmsg');
   try{msg.textContent='Writing the risk assessment…';const risk=await riskFor(L);
@@ -1915,6 +1970,7 @@ document.addEventListener('change',e=>{if(e.target.id==='cs-pick'){F.cosup=e.tar
 $('rosup').onchange=e=>{F.sup=e.target.value;renderReorder()};
 $('rolist').addEventListener('change',e=>{const t=e.target;if(t.dataset.osel){t.checked?F.unsel.delete(t.dataset.osel):F.unsel.add(t.dataset.osel);renderReorder()}else if(t.id==='roall'){S.items.filter(needsOrder).filter(x=>(x.vendor||'No vendor set')===F.sup).forEach(x=>t.checked?F.unsel.delete(x.id):F.unsel.add(x.id));renderReorder()}});
 $('q').oninput=e=>{F.q=e.target.value;renderStock()};
+$('invxls').onclick=e=>invXlsx(e.currentTarget);
 /* ---------- Help: opens at the topic for the current screen; search filters topics ---------- */
 const HELPFOR={stock:'stock',tools:'tools',scan:'scan',reorder:'reorder',job:'job',setup:'setup'};let helpFrom='';
 addEventListener('hashchange',e=>{const o=(e.oldURL.split('#')[1]||'stock');if(o!=='help'&&!o.startsWith('help-'))helpFrom='#'+o});
