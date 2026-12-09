@@ -855,12 +855,14 @@ function showJob(lines,src='list'){const job=jobName(src);
   if(curJob&&jobById(curJob)){lastRes.jobId=curJob;lastRes.checkId=uid('c')}
   renderJob();
 }
+function xNote(L){const E=Object.entries(L.exports||{});if(!E.length)return '';const cur=sigOf(L);
+  return '<p class="note">'+E.map(([k,x])=>'Saved '+XK[k].label+' from '+fmtD(x.at)+(x.by?' by '+esc(x.by):'')+(x.sig!==cur?' (made before later changes; make a new one to include them)':'')).join('. ')+'. Saved files open as they were made, with stock as of that day.</p>'}
 function renderJob(){const L=lastRes;if(!L)return;const R=L.R,job=L.job;
   const c=k=>R.filter(r=>r.st===k).length;
   const lab={ok:['In stock','grey'],tight:['In stock, low after','blue'],short:['Short','red'],none:['Not stocked','red']};
   const subs=R.filter(r=>r.sub);
   $('jobout').innerHTML='<div class="figs"><div class="fig"><b>'+R.length+'</b><span>lines</span></div><div class="fig"><b>'+(c('ok')+c('tight'))+'</b><span>covered</span></div><div class="fig red"><b>'+c('short')+'</b><span>short</span></div><div class="fig red"><b>'+c('none')+'</b><span>not stocked</span></div></div>'
-    +(L.jobId?'<p class="note">Saved to <b>'+esc(job)+'</b>. Substitutions and questions save to the job too.</p>':'')+'<div class="btns" style="margin-bottom:8px">'+(L.jobId?'':'<button class="btn alt" id="savetojob">Save to a job</button>')+(c('short')?'<button class="btn blue" id="addshort">Add shortages to reorder list</button>':'')+'<button class="btn alt" id="jobpdf">Job summary PDF</button><button class="btn alt" id="jobxlsx">Excel for quoting</button></div><p class="note" id="exportmsg"></p>'
+    +(L.jobId?'<p class="note">Saved to <b>'+esc(job)+'</b>. Substitutions and questions save to the job too.</p>':'')+'<div class="btns" style="margin-bottom:8px">'+(L.jobId?'':'<button class="btn alt" id="savetojob">Save to a job</button>')+(c('short')?'<button class="btn blue" id="addshort">Add shortages to reorder list</button>':'')+(L.exports?.pdf?'<button class="btn alt" data-xopen="pdf">Open saved PDF</button>':'')+'<button class="btn alt" id="jobpdf">'+(L.exports?.pdf?'Make a new PDF':'Job summary PDF')+'</button>'+(L.exports?.xlsx?'<button class="btn alt" data-xopen="xlsx">Open saved Excel</button>':'')+'<button class="btn alt" id="jobxlsx">'+(L.exports?.xlsx?'Make a new Excel':'Excel for quoting')+'</button></div><p class="note" id="exportmsg"></p>'+xNote(L)
     +(subs.length?'<p class="note"><b>'+subs.length+' substitution'+(subs.length>1?'s':'')+'</b> on this job. They are marked below and in the PDF and Excel.</p>':'')
     +R.map((r,i)=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div>'
       +(r.sub?'<div class="mt" style="color:var(--blue)"><b>Substitute</b> for '+esc(r.sub.from)+(r.sub.reason?' · '+esc(r.sub.reason):'')+' <button class="btn sm alt" style="min-height:28px;padding:2px 8px" data-unsub="'+i+'">Undo</button></div>':'')
@@ -1168,6 +1170,17 @@ async function deliver(blob,name,btn,m){
   if(navigator.canShare&&navigator.canShare({files:[file]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){try{await navigator.share({files:[file],title:name});msg.textContent='';return}catch(e){if(e.name==='AbortError')return}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);msg.textContent='Saved '+name+'.';
 }
+/* Generated PDF and Excel are kept with the saved check (prints bucket when shared, this device otherwise) so they reopen without being rebuilt */
+const XK={pdf:{ext:'pdf',type:'application/pdf',label:'PDF'},xlsx:{ext:'xlsx',type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',label:'Excel'}};
+async function keepExport(L,kind,blob,name){if(!L.jobId||!L.checkId||!jobById(L.jobId))return;
+  try{let path;if(cloudPrints()){path=L.jobId+'/exports/'+L.checkId+'-'+kind+'.'+XK[kind].ext;const {error}=await sb.storage.from('prints').upload(path,blob,{contentType:XK[kind].type,upsert:true});if(error)throw error}
+    else{await idb('put','x-'+L.checkId+'-'+kind,blob);path='local:x-'+L.checkId+'-'+kind}
+    L.exports={...(L.exports||{}),[kind]:{path,name,size:blob.size,at:Date.now(),by:meName(),sig:sigOf(L)}};saveCheck(L);L.sig=sigOf(L);renderJob()}
+  catch(e){toast('Made the '+XK[kind].label+' but could not save it to the job: '+(e?.message||'error'))}}
+async function openStored(x,ext){const w=window.open('','_blank');
+  try{let url;if(x.path.startsWith('local:')){const b=await idb('get',x.path.slice(6));if(!b)throw new Error('it was saved on another device');url=URL.createObjectURL(b)}else{const {data,error}=await sb.storage.from('prints').createSignedUrl(x.path,3600,ext==='xlsx'?{download:x.name}:undefined);if(error)throw error;url=data.signedUrl}
+    if(w)w.location.href=url;else location.href=url}
+  catch(e){if(w)w.close();toast('Could not open it: '+(e?.message||'error'))}}
 const fname=(L,ext)=>(L.job.replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,'-')||'job')+'-'+L.when.toISOString().slice(0,10)+'.'+ext;
 async function jobPdf(btn){
   const L=lastRes;if(!L)return;btn.disabled=true;const msg=$('exportmsg');
@@ -1197,7 +1210,7 @@ async function jobPdf(btn){
     const sh=L.R.filter(r=>r.st==='short');if(sh.length){y+=12;para('To order from CED',15,{bold:true});sh.forEach(r=>para('- '+fmtQ(Math.ceil(r.qty-r.have))+' '+r.it.unit+'  '+r.it.name+'  ('+r.it.mfr+' '+r.it.part+')',10))}
     if(L.source==='blueprint'){y+=8;para('Takeoff assumptions: wire per receptacle '+$('a-rec').value+' ft, per switch '+$('a-sw').value+' ft, per light '+$('a-lt').value+' ft, waste '+$('a-waste').value+'%. Home runs and feeders not included.',9,{color:mut})}
     const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(8);doc.setTextColor(...mut);doc.text('Standard Electric Inventory  -  stock as of '+L.when.toLocaleString()+'  -  page '+i+' of '+n,M,H-24)}
-    await deliver(doc.output('blob'),fname(L,'pdf'),btn);
+    const blob=doc.output('blob');await deliver(blob,fname(L,'pdf'),btn);await keepExport(L,'pdf',blob,fname(L,'pdf'));
   }catch(e){msg.textContent='Could not build the PDF: '+(e?.message||'error')}
   btn.disabled=false;
 }
@@ -1288,7 +1301,7 @@ async function jobXlsx(btn){
     styleHead(iv,cCost+3);const il=iv.rowCount;const ivt=iv.addRow(['Total inventory value']);ivt.font={bold:true};ivt.getCell(cCost+2).value={formula:'SUM('+col(cCost+1)+'2:'+col(cCost+1)+il+')'};ivt.getCell(cCost+2).numFmt=usd;
     su.getCell('A16').value='Total inventory value (all stock)';su.getCell('B16').value={formula:"'Current inventory'!"+col(cCost+1)+(il+1)};su.getCell('B16').numFmt=usd;
     const buf=await wb.xlsx.writeBuffer();
-    await deliver(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fname(L,'xlsx'),btn);
+    const blob=new Blob([buf],{type:XK.xlsx.type});await deliver(blob,fname(L,'xlsx'),btn);await keepExport(L,'xlsx',blob,fname(L,'xlsx'));
   }catch(e){msg.textContent='Could not build the spreadsheet: '+(e?.message||'error')}
   btn.disabled=false;
 }
@@ -1374,7 +1387,7 @@ function jobSheet(id){const j=id?jobById(id):null;const x=j||{name:'',status:'Bu
       +revs.map((r,ri)=>{const ps=P.filter(p=>p.rev===r);return '<div class="vendor"><span>'+esc(r)+(ri===0?' <span class="tag blue" style="font-family:inherit">Current</span>':'')+'</span><span class="note">'+esc(ps[0].date?fmtD(ps[0].date+'T12:00'):fmtD(ps[0].at))+'</span></div>'+(ps[0].note?'<p class="note" style="margin:0 0 4px">'+esc(ps[0].note)+'</p>':'')
         +ps.map(p=>{const t=(j.takeoffs||[]).find(x=>(x.printIds||[]).includes(p.id));return '<div class="orow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><div class="nm" style="word-break:break-word">'+esc(p.name)+'</div><div class="mt">'+fmtSize(p.size||0)+' · '+esc(p.by||'')+' · '+fmtD(p.at)+(t?' · <b>Counted '+fmtD(t.at)+'</b>':'')+'</div></span><button class="btn sm alt" data-popen="'+esc(j.id+'|'+p.id)+'">Open</button><button class="btn sm" data-pcheck="'+esc(j.id+'|'+p.id)+'">'+(t?'Open count':'Count')+'</button></div>'}).join('')}).join('');
     const C=j.checks||[];
-    h+='<h2 class="sect">Material checks</h2>'+(C.length?C.map(c=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+fmtD(c.at)+' · '+(c.source==='blueprint'?'From the prints':'Material list')+'</div><div class="mt">'+pickSummary(j,c)+(c.lines||[]).length+' lines · '+c.short+' short · '+c.none+' not stocked'+(c.cost?' · est. $'+Math.round(c.cost).toLocaleString():'')+(c.by?' · '+esc(c.by):'')+((c.lines||[]).some(l=>l.sub)?' · has substitutes':'')+'</div></span><span class="btns" style="gap:6px;flex-wrap:nowrap;margin:0"><button class="btn sm" data-pick="'+esc(j.id+'|'+c.id)+'">Pick list</button><button class="btn sm alt" data-copen="'+esc(j.id+'|'+c.id)+'">Open</button></span></div>').join(''):'<p class="note">No checks yet. Tap Run a material check, or Count on a print.</p>');
+    h+='<h2 class="sect">Material checks</h2>'+(C.length?C.map(c=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+fmtD(c.at)+' · '+(c.source==='blueprint'?'From the prints':'Material list')+'</div><div class="mt">'+pickSummary(j,c)+(c.lines||[]).length+' lines · '+c.short+' short · '+c.none+' not stocked'+(c.cost?' · est. $'+Math.round(c.cost).toLocaleString():'')+(c.by?' · '+esc(c.by):'')+((c.lines||[]).some(l=>l.sub)?' · has substitutes':'')+'</div></span><span class="btns" style="gap:6px;margin:0;justify-content:flex-end">'+Object.keys(c.exports||{}).map(k=>'<button class="btn sm alt" data-xjob="'+esc(j.id+'|'+c.id+'|'+k)+'">'+XK[k].label+'</button>').join('')+'<button class="btn sm" data-pick="'+esc(j.id+'|'+c.id)+'">Pick list</button><button class="btn sm alt" data-copen="'+esc(j.id+'|'+c.id)+'">Open</button></span></div>').join(''):'<p class="note">No checks yet. Tap Run a material check, or Count on a print.</p>');
     const names=jNames(j);const pulled={};S.log.filter(l=>(l.act==='use'||l.act==='return')&&l.job&&names.includes(l.job.toLowerCase())).forEach(l=>{const u=pulled[l.itemId]||(pulled[l.itemId]={q:0,name:l.item,it:byId(l.itemId)});u.q+=(l.act==='return'?-1:1)*(+l.qty||0)});for(const k in pulled)if(pulled[k].q<=0)delete pulled[k];
     const pv=Object.values(pulled).sort((a,b)=>b.q*(b.it?.cost||0)-a.q*(a.it?.cost||0));const ptot=pv.reduce((a,u)=>a+u.q*(u.it?.cost||0),0);
     h+='<h2 class="sect">Pulled from stock for this job</h2>'+(pv.length?'<table class="tbl"><tr><th>Material</th><th class="r">Qty</th><th class="r">Cost</th></tr>'+pv.map(u=>'<tr><td>'+esc(u.name)+'</td><td class="r">'+fmtQ(u.q)+' '+esc(u.it?.unit||'')+'</td><td class="r">'+(u.it?.cost?money(u.q*u.it.cost):'')+'</td></tr>').join('')+'<tr><td><b>Total</b></td><td></td><td class="r"><b>'+money(ptot)+'</b></td></tr></table>':'<p class="note">Nothing yet. When someone uses material from stock, they pick this job in the Job box.</p>');
@@ -1423,14 +1436,14 @@ async function printCount(key){const {j,p}=findPrint(key);if(!p)return;closeShee
   catch(e){toast('Could not load the print: '+(e?.message||'error'))}}
 /* Saved checks */
 function snapCheck(L){const lines=L.R.map(r=>({text:r.text,qty:r.qty,id:r.it?r.it.id:null,name:lineName(r),unit:r.it?r.it.unit:'',st:r.st,have:r.have??0,cost:r.it?(+r.it.cost||0):0,note:r.note||'',sub:r.sub||null}));
-  return JSON.parse(JSON.stringify({id:L.checkId,at:+L.when,by:L.who,source:L.source,lines,counts:L.source==='blueprint'?L.counts:null,code:L.code||[],qa:L.qa||[],risk:L.risk||null,takeoffId:L.takeoffId||'',assume:L.assume||null,input:L.input||'',short:lines.filter(l=>l.st==='short').length,none:lines.filter(l=>l.st==='none').length,cost:lines.reduce((a,l)=>a+l.qty*l.cost,0)}))}
+  return JSON.parse(JSON.stringify({id:L.checkId,at:+L.when,by:L.who,source:L.source,lines,counts:L.source==='blueprint'?L.counts:null,code:L.code||[],qa:L.qa||[],risk:L.risk||null,takeoffId:L.takeoffId||'',assume:L.assume||null,input:L.input||'',exports:L.exports||null,short:lines.filter(l=>l.st==='short').length,none:lines.filter(l=>l.st==='none').length,cost:lines.reduce((a,l)=>a+l.qty*l.cost,0)}))}
 function saveCheck(L){const j=jobById(L.jobId);if(!j)return;const c=snapCheck(L);const had=(j.checks||[]).some(x=>x.id===c.id);
   saveJob({...j,checks:had?j.checks.map(x=>x.id===c.id?c:x):[c,...(j.checks||[])],history:had?j.history:[{at:Date.now(),by:meName(),what:'Material check ('+(c.source==='blueprint'?'from prints':'list')+'): '+c.lines.length+' lines, '+c.short+' short, '+c.none+' not stocked'},...(j.history||[])]})}
 function openCheck(key){const [jid,cid]=key.split('|');const j=jobById(jid),c=(j?.checks||[]).find(x=>x.id===cid);if(!c)return;closeSheet();pickJob(jid);location.hash='job';
   const R=(c.lines||[]).map(l=>{const n=evalLine({text:l.text,qty:l.qty,id:l.id&&byId(l.id)?l.id:null,note:l.note});if(l.sub)n.sub=l.sub;return n});
   if(c.source==='blueprint'){const t=(j.takeoffs||[]).find(x=>x.id===c.takeoffId)||{counts:c.counts,code:c.code,assume:c.assume,at:c.at,by:c.by};restorePlan(j,t)}
   else{setJobMode(false);if(c.input)$('jobtext').value=c.input}
-  lastRes={job:j.name,R,when:new Date(c.at),who:c.by,source:c.source,eng:'Saved check from '+new Date(c.at).toLocaleString()+'. Stock levels shown are as of now; nothing was re-run.',counts:c.counts||{},risk:c.risk,qa:c.qa||[],code:c.code||[],jobId:jid,checkId:cid,takeoffId:c.takeoffId||'',assume:c.assume||null,input:c.input||''};
+  lastRes={job:j.name,R,when:new Date(c.at),who:c.by,source:c.source,eng:'Saved check from '+new Date(c.at).toLocaleString()+'. Stock levels shown are as of now; nothing was re-run.',counts:c.counts||{},risk:c.risk,qa:c.qa||[],code:c.code||[],jobId:jid,checkId:cid,takeoffId:c.takeoffId||'',assume:c.assume||null,input:c.input||'',exports:c.exports||null};
   lastRes.sig=sigOf(lastRes);
   $('jobeng').textContent=lastRes.eng;renderJob();setTimeout(()=>$('jobout').scrollIntoView({behavior:'smooth'}),200)}
 function saveToJobSheet(){const L=(S.jobs||[]).filter(jActive).sort((a,b)=>a.name.localeCompare(b.name));const ex=L.find(j=>j.name.toLowerCase()===String(lastRes.job).toLowerCase());
@@ -1444,7 +1457,8 @@ $('jobsearch').oninput=e=>{F.jq=e.target.value;renderJobs()};
 $('trends').addEventListener('toggle',()=>{if($('trends').open)renderTrends()});
 document.addEventListener('change',e=>{const t=e.target;if(t.id==='jp-file'&&t.files.length){uploadPrints(t.dataset.jid,[...t.files]);t.value=''}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.jopen)jobSheet(e.target.dataset.jopen)});
-document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[data-jst],[data-jsave],[data-jcheck],[data-popen],[data-pcheck],[data-copen],[data-jdel]');if(!t)return;const d=t.dataset;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[data-jst],[data-jsave],[data-jcheck],[data-popen],[data-pcheck],[data-copen],[data-jdel],[data-xjob]');if(!t)return;const d=t.dataset;
+  if(d.xjob){const [jid,cid,k]=d.xjob.split('|');const x=jobById(jid)?.checks?.find(c=>c.id===cid)?.exports?.[k];if(x)openStored(x,k);return}
   if(d.jopen)return jobSheet(d.jopen);
   if(d.jst){F.jst=d.jst;renderJobs();return}
   if('jsave' in d)return jobSaveForm(d.jsave);
@@ -1453,7 +1467,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[da
   if(d.pcheck)return printCount(d.pcheck);
   if(d.copen)return openCheck(d.copen);
   if(d.jdel){if(t.textContent!=='Tap again to delete'){t.textContent='Tap again to delete';return}const j=jobById(d.jdel);
-    (j.prints||[]).forEach(p=>{if(p.path.startsWith('local:'))idb('del',p.path.slice(6)).catch(()=>{});else if(sb)sb.storage.from('prints').remove([p.path]).catch(()=>{})});
+    [...(j.prints||[]),...(j.checks||[]).flatMap(c=>Object.values(c.exports||{}))].forEach(p=>{if(p.path.startsWith('local:'))idb('del',p.path.slice(6)).catch(()=>{});else if(sb)sb.storage.from('prints').remove([p.path]).catch(()=>{})});
     del('jobs',d.jdel);if(curJob===d.jdel)pickJob('');closeSheet();renderJobs();toast('Job deleted')}
 });
 
@@ -1524,6 +1538,7 @@ document.addEventListener('click',e=>{
   if(t.id==='renv'){const a=$('rv-from').value,b=$('rv-to').value.trim();if(!b)return;let k=0;for(const x of S.items)if((x.vendor||'')===a){put('items',{...x,vendor:b});k++}toast('Changed '+k+' items to '+b);renderSetup();return}
   if(t.dataset.unsub!==undefined&&lastRes){const i=+t.dataset.unsub,r=lastRes.R[i];if(r&&r.sub){lastRes.R[i]=evalLine(r.sub.orig);lastRes.risk=null;renderJob();toast('Substitute removed')}return}
   if(t.dataset.nec){necPopup(t.dataset.nec,+t.dataset.fi);return}
+  if(d.xopen&&lastRes?.exports?.[d.xopen]){openStored(lastRes.exports[d.xopen],d.xopen);return}
   if(t.id==='jobpdf'){jobPdf(t);return}
   if(t.id==='jobxlsx'){jobXlsx(t);return}
   if(t.id==='seeddb'){standalone?seedCloud(t):seedShared(t);return}
