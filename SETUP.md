@@ -66,6 +66,15 @@ If you later move the app to its own domain (for example `inventory.standardelec
 
 Supabase marks passkeys as experimental, so the details may change.
 
+## 6. Passwords (no email needed)
+
+To let someone sign in without waiting for an email:
+
+1. Make sure their email is in the **staff** table.
+2. In Supabase, open **Authentication → Users → Add user → Create new user**.
+3. Enter their email and a starting password, and tick **Auto Confirm User**.
+4. Give them the password. They sign in with **Sign in with password**, and can change it under **Setup → My password**.
+
 ## Notes
 
 - The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.
