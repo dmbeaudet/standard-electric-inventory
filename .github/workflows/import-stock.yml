@@ -1,0 +1,72 @@
+name: Import real stock
+# One-time: replaces the made-up sample items with import/real-stock.json and sets the new locations.
+# Backs up the database to the backups branch first.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type REPLACE to write to the live database (anything else = dry run that only reports)'
+        required: false
+        default: 'dry run'
+      also_delete:
+        description: 'Other item ids to remove (comma-separated)'
+        required: false
+        default: 'mmxfalmf9fk21'
+      overwrite:
+        description: 'yes = reset items that were already imported (only if a re-import is really wanted)'
+        required: false
+        default: 'no'
+permissions:
+  contents: write
+concurrency: backup
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Dry run (report only)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ALSO_DELETE: ${{ inputs.also_delete }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: node app/scripts/import-stock.mjs app/import/real-stock.json --dry
+      - name: Get the backups branch
+        if: inputs.confirm == 'REPLACE'
+        env:
+          REPO: https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}
+        run: |
+          if git ls-remote --exit-code --heads "$REPO" backups >/dev/null; then
+            git clone --quiet --branch backups --single-branch "$REPO" bk
+          else
+            git init --quiet -b backups bk && git -C bk remote add origin "$REPO"
+          fi
+      - name: Back up before importing
+        if: inputs.confirm == 'REPLACE'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node app/scripts/backup.mjs bk
+      - name: Save the backup
+        if: inputs.confirm == 'REPLACE'
+        working-directory: bk
+        run: |
+          git config user.name "backup-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit --quiet -m "Backup before stock import $(date -u +%Y-%m-%d)" || echo "nothing new"
+          git push --quiet origin backups
+      - name: Import
+        if: inputs.confirm == 'REPLACE'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ALSO_DELETE: ${{ inputs.also_delete }}
+          OVERWRITE: ${{ inputs.overwrite }}
+        run: node app/scripts/import-stock.mjs app/import/real-stock.json
