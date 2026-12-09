@@ -237,7 +237,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
       <h1 class="title">Warehouse</h1>
       <p class="sub">Tap a shelf to see what is on it. Red handles have something low.</p>
       <div class="panel">
-        <div class="phead"><h3>Shelves A1–B10</h3><button class="chip" data-shelf="">Show all</button></div>
+        <div class="phead"><h3 id="areahd">Storage</h3><button class="chip" data-shelf="">Show all</button></div>
         <div class="brks" id="brks"></div>
         <div class="subp" id="subp"></div>
         <div class="legend"><span><i></i>Stocked</span><span><i class="l"></i>Something low</span></div>
@@ -384,10 +384,13 @@ let standalone=false,sb=null;
 const tagLink=it=>(standalone?location.origin+'/':APP_URL)+'#item-'+it.id;
 const shelfLink=l=>(standalone?location.origin+'/':APP_URL)+'#shelf-'+encodeURIComponent(l);
 const scanKey=x=>x.code||tagLink(x);
-const SHELVES=[...Array(10)].map((_,i)=>'A'+(i+1)).concat([...Array(10)].map((_,i)=>'B'+(i+1)));
+const SHELVES=[...Array(10)].map((_,i)=>'A'+(i+1)).concat([...Array(10)].map((_,i)=>'B'+(i+1))); // sample-data shelves only
+// Storage spots (shelves, corners, walls) are every location except trucks and job sites, in walking order (Setup can reorder).
+const isArea=l=>!/^(truck|job site)/i.test(l||'');const areas=()=>S.locs.filter(isArea);
+const LEVELS=['Top','2nd','3rd','4th','Bottom'];const where=x=>x.loc+(x.level?' · '+x.level:'');
 const OTHER=['Wire cage','Conduit rack','Tool crib','Truck 1','Truck 2','Truck 3','Job site'];
-const SHELFNAME={A1:'Wire nuts, connectors',A2:'Screws, bolts',A3:'Anchors, ties',A4:'EMT fittings',A5:'Straps, hangers',A6:'Tape, lube',A7:'Panels',A8:'Low voltage',A9:'Smoke, CO',A10:'Raceway',B1:'4" boxes, rings',B2:'Device boxes',B3:'Receptacles',B4:'Switches, plates',B5:'QO breakers',B6:'Homeline breakers',B7:'Downlights',B8:'Fixtures',B9:'Weatherproof',B10:'Specialty'};
-const CATS=['Wire','Conduit','Fittings','Boxes','Devices','Breakers','Connectors','Fasteners','Lighting','Misc','Tools'];
+const SHELFNAME={'Front left corner':'Tools, ladders, carts','Shelf 1':'Bolts, screws, strut parts','Shelf 2':'EMT fittings, straps, boxes','Shelf 3':'Big fittings, MC parts, devices','Back left corner':'Smurf tube, LT, generator','Back wall':'Conduit sticks, elbows','Back right corner':'Big spools: MC, SO cord','Shelf 4':'Flex, cord, MC cable',A1:'Wire nuts, connectors',A2:'Screws, bolts',A3:'Anchors, ties',A4:'EMT fittings',A5:'Straps, hangers',A6:'Tape, lube',A7:'Panels',A8:'Low voltage',A9:'Smoke, CO',A10:'Raceway',B1:'4" boxes, rings',B2:'Device boxes',B3:'Receptacles',B4:'Switches, plates',B5:'QO breakers',B6:'Homeline breakers',B7:'Downlights',B8:'Fixtures',B9:'Weatherproof',B10:'Specialty'};
+const CATS=['Wire','Conduit','Fittings','Boxes','Devices','Breakers','Connectors','Fasteners','Supports','Lighting','Misc','Tools'];
 const IC={
 Wire:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M20 12h3"/>',
 Conduit:'<path d="M2 8h13a5 5 0 0 1 5 5v9M2 14h11v8"/>',
@@ -397,6 +400,7 @@ Devices:'<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10 7.5v2.5
 Breakers:'<rect x="7" y="2.5" width="10" height="19" rx="1.5"/><rect x="10" y="7" width="4" height="7" rx="1"/>',
 Connectors:'<path d="M8 20h8L15 9a3 3 0 0 0-6 0z"/><path d="M9.4 15h5.2M9.7 12h4.6M12 20v2"/>',
 Fasteners:'<path d="M7 4h10M12 4v15l-1.5 2.5M12 8l3 1M12 12l3 1M12 16l3 1"/>',
+Supports:'<path d="M3 5h18M7 5v14M17 5v14M7 12h10"/><circle cx="12" cy="12" r="2.5"/>',
 Lighting:'<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/>',
 Misc:'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/>',
 Tools:'<path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.7-8.7a4 4 0 0 1-2-2z"/>'};
@@ -536,24 +540,26 @@ function renderWho(){const w=$('who');const cur=signedIn?.pid||localStorage.getI
 
 function renderStock(){
   const mats=S.items;
-  $('brks').innerHTML=SHELVES.map((s,i)=>{const at=mats.filter(x=>x.loc===s);const low=at.filter(isLow).length;
-    return '<button class="brk'+(i>=10?' r':'')+(low?' low':'')+(at.length?'':' empty')+(F.loc===s?' sel':'')+'" data-shelf="'+s+'"><i class="hd"></i><span class="tx"><b>'+s+(low?' · '+low+' low':'')+'</b><span>'+esc(SHELFNAME[s]||'')+' · '+at.length+'</span></span></button>'}).join('');
-  // order A1,B1,A2,B2... so the panel reads like a breaker directory
-  const b=$('brks');const kids=[...b.children];b.innerHTML='';for(let i=0;i<10;i++){b.appendChild(kids[i]);b.appendChild(kids[i+10])}
-  const others=S.locs.filter(l=>!SHELVES.includes(l));
+  const A=areas(),h2=Math.ceil(A.length/2),RT=new Set(A.slice(h2));
+  $('brks').innerHTML=A.map((s,i)=>{const at=mats.filter(x=>x.loc===s);const low=at.filter(isLow).length;
+    return '<button class="brk'+(RT.has(s)?' r':'')+(low?' low':'')+(at.length?'':' empty')+(F.loc===s?' sel':'')+'" data-shelf="'+esc(s)+'"><i class="hd"></i><span class="tx"><b>'+esc(s)+(low?' · '+low+' low':'')+'</b><span>'+esc(SHELFNAME[s]||'')+' · '+at.length+'</span></span></button>'}).join('');
+  // two columns like a breaker directory: the walk goes down the left column, then back up the right one
+  const b=$('brks');const kids=[...b.children],L0=kids.slice(0,h2),R0=kids.slice(h2).reverse();b.innerHTML='';
+  for(let i=0;i<h2;i++){b.appendChild(L0[i]);if(R0[i])b.appendChild(R0[i]);else b.appendChild(document.createElement('span'))}
+  const others=S.locs.filter(l=>!isArea(l));
   $('subp').innerHTML=others.map(l=>{const at=mats.filter(x=>x.loc===l||(x.trucks&&x.trucks[l]>0));const low=at.filter(isLow).length;return '<button class="chip'+(F.loc===l?' on':'')+'" data-shelf="'+esc(l)+'">'+(low?'<i class="dot"></i>':'')+esc(l)+' · '+at.length+'</button>'}).join('');
   $('cats').innerHTML=['','Low'].concat(CATS).map(c=>'<button class="chip'+(F.cat===c?' on':'')+'" data-cat="'+esc(c)+'">'+(c||'All')+(c==='Low'?' ('+S.items.filter(isLow).length+')':'')+'</button>').join('');
   const q=F.q.toLowerCase().trim();
-  const rows=mats.filter(x=>(!F.loc||x.loc===F.loc||(x.trucks&&x.trucks[F.loc]>0))&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code).toLowerCase().includes(q)))
-    .sort((a,b)=>(isLow(b)-isLow(a))||a.name.localeCompare(b.name));
+  const rows=mats.filter(x=>(!F.loc||x.loc===F.loc||(x.trucks&&x.trucks[F.loc]>0))&&(!F.cat||(F.cat==='Low'?isLow(x):x.cat===F.cat))&&(!q||(x.name+' '+x.part+' '+x.mfr+' '+x.code+' '+(x.notes||'')).toLowerCase().includes(q)))
+    .sort((a,b)=>(isLow(b)-isLow(a))||(F.loc?lvRank(a)-lvRank(b):0)||a.name.localeCompare(b.name));
   const lb=$('lblbtn');if(lb){lb.hidden=!F.loc;lb.textContent='Print QR labels for '+F.loc;lb.dataset.labels=F.loc||''}
   $('count').textContent=rows.length+' item'+(rows.length===1?'':'s')+(F.loc?' on '+F.loc:'')+(F.cat?' · '+F.cat:'');
   $('list').innerHTML=rows.length?rows.map(rowHtml).join(''):'<div class="empty">Nothing here. Try another shelf or clear the search.</div>';
 }
 function rowHtml(x){
-  if(x.kind==='tool'){const o=x.out;return '<button class="row" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc(x.mfr+' '+x.part)+' · '+esc(x.code)+(x.nfc?' · NFC':'')+(x.tracker?' · '+esc(x.tracker):'')+'</div></span><span class="q">'+(o?'<span class="tag blue">'+esc(pname(o.who))+'</span><small>'+ago(o.since)+'</small>':'<span class="tag grey">In</span><small>'+esc(x.loc)+'</small>')+'</span></button>'}
+  if(x.kind==='tool'){const o=x.out;return '<button class="row" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+esc([(x.mfr+' '+x.part).trim(),x.code].filter(Boolean).join(' · '))+(x.nfc?' · NFC':'')+(x.tracker?' · '+esc(x.tracker):'')+'</div></span><span class="q">'+(o?'<span class="tag blue">'+esc(pname(o.who))+'</span><small>'+ago(o.since)+'</small>':'<span class="tag grey">In</span><small>'+esc(where(x))+'</small>')+'</span></button>'}
   const T=tot(x),pct=Math.min(100,Math.round(T/(x.par||1)*100)),onT=F.loc&&x.trucks&&x.trucks[F.loc];
-  return '<button class="row'+(isLow(x)?' low':'')+'" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+(onT?esc(F.loc)+': '+fmtQ(onT)+' · ':'')+esc(x.loc)+(tq(x)&&!onT?' · trucks '+fmtQ(tq(x)):'')+' · '+esc(x.mfr+' '+x.part)+(x.onOrder?' · on order':'')+'</div></span><span class="q"><b>'+fmtQ(T)+'</b><small>'+esc(x.unit)+' · min '+fmtQ(x.min)+'</small><div class="meter"><i style="width:'+pct+'%"></i></div></span></button>';
+  return '<button class="row'+(isLow(x)?' low':'')+'" data-open="'+esc(x.id)+'">'+icon(x)+'<span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+(onT?esc(F.loc)+': '+fmtQ(onT)+' · ':'')+esc(where(x))+(tq(x)&&!onT?' · trucks '+fmtQ(tq(x)):'')+((x.mfr+x.part).trim()?' · '+esc((x.mfr+' '+x.part).trim()):'')+(x.onOrder?' · on order':'')+'</div></span><span class="q"><b>'+fmtQ(T)+'</b><small>'+esc(x.unit)+' · min '+fmtQ(x.min)+'</small><div class="meter"><i style="width:'+pct+'%"></i></div></span></button>';
 }
 
 function renderTools(){
@@ -608,7 +614,7 @@ function detail(id){
      +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-use="'+esc(id)+'">Use</button><button class="btn alt" data-add="'+esc(id)+'">Add stock</button><button class="btn alt" data-count="'+esc(id)+'">Set count</button></div></div>'
      +(trs.length?'<details><summary>Move stock between the warehouse and trucks</summary><div class="form" style="margin-top:8px"><label>How many<input id="mv-n" type="number" inputmode="decimal" value="1" min="0"></label><label>From<select id="mv-f">'+fromOpt('')+'</select></label><label class="w">To<select id="mv-t">'+fromOpt(trs[0])+'</select></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" data-move="'+esc(id)+'">Move</button></div></details>':'');
   }
-  openSheet('<div class="dh">'+icon(x)+'<div><h2>'+esc(x.name)+'</h2><div class="mt">'+esc(x.mfr)+' '+esc(x.part)+'</div><div style="margin-top:6px"><span class="tag grey">'+esc(x.loc)+'</span> <span class="tag grey">'+esc(x.cat)+'</span></div></div></div>'+act
+  openSheet('<div class="dh">'+icon(x)+'<div><h2>'+esc(x.name)+'</h2><div class="mt">'+esc(x.mfr)+' '+esc(x.part)+'</div><div style="margin-top:6px"><span class="tag grey">'+esc(where(x))+'</span> <span class="tag grey">'+esc(x.cat)+'</span></div>'+(x.notes?'<p class="note" style="margin:6px 0 0">'+esc(x.notes)+'</p>':'')+'</div></div>'+act
    +(tool?'<div class="card"><b class="cond" style="font-size:20px">Tag and tracker</b><p class="note" style="margin:4px 0 8px">'+(x.nfc?'NFC tag on the tool. ':'No NFC tag yet. ')+'Write this link to an on-metal NFC sticker (free NFC Tools app: Write, Add a record, URL) and stick it on the tool:</p><div style="font-size:14px;overflow-wrap:anywhere;background:var(--steel);padding:8px 10px;border-radius:8px">'+esc(tagLink(x))+'</div><div class="btns" style="margin-top:8px"><button class="btn sm alt" data-copylink="'+esc(id)+'">Copy tag link</button>'+(x.nfc?'':'<button class="btn sm alt" data-nfcdone="'+esc(id)+'">Mark tag installed</button>')+'</div><p class="note" style="margin:10px 0 0">'+(x.tracker?'Tracker: <b>'+esc(x.tracker)+'</b>. For its live location, open '+(x.tracker==='AirTag'?'Find My':x.tracker==='ONE-KEY'?'the Milwaukee ONE-KEY app':'the Tile app')+'. This app shows only where it was last checked in or out.':'No tracker. Add one in Edit details if this tool is costly or tends to go missing.')+'</p></div>':'')
    +'<div class="kv"><div><span>Code</span><b>'+esc(x.code||'none')+'</b></div>'+(tool?'':'<div><span>Vendor</span><b>'+esc(x.vendor||'not set')+'</b></div><div><span>Unit cost</span><b>'+(x.cost?money(x.cost):'not set')+'</b></div><div><span>Value on hand</span><b>'+(x.cost?money(x.cost*tot(x)):'–')+'</b></div>')+'</div>'
    +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+(window.qrcode?'<div class="qr" aria-label="QR label">'+qrSvg(x.code||tagLink(x))+'</div>':'')+'<div class="btns" style="flex-direction:column;align-items:stretch;flex:1"><a class="btn alt" href="'+esc(sheetUrl)+'" target="_blank" rel="noopener">'+(x.sheet?'Data sheet':'Find data sheet')+'</a><label class="btn alt" for="d-photo">'+(x.photo?'Replace photo':'Add photo')+'</label><input type="file" id="d-photo" accept="image/*" hidden data-photo="'+esc(id)+'">'+(tool?'':'<button class="btn alt" data-toorder="'+esc(id)+'">Add to reorder list</button>')+'<button class="btn alt" data-edit="'+esc(id)+'">Edit details</button><button class="btn alt" data-labels="'+esc(x.loc)+'" data-only="'+esc(id)+'">Print a QR label</button></div></div>'
@@ -616,15 +622,15 @@ function detail(id){
 }
 let newPhoto='';
 function editForm(id,kind,code,pre){if(!pre?.photo&&!id)newPhoto='';
-  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:kind==='tool'?'Tool crib':(localStorage.getItem('se-addloc')||'A1'),qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null,...(pre||{})};
+  const x=id?byId(id):{id:'',kind:kind||'material',name:'',cat:kind==='tool'?'Tools':'Misc',part:'',mfr:'',loc:localStorage.getItem('se-addloc')||areas()[0]||S.locs[0]||'',level:localStorage.getItem('se-addlevel')||'',qty:0,unit:'ea',min:0,par:0,vendor:'',cost:0,code:code||'',sheet:'',photo:'',onOrder:0,reorderQty:0,out:null,...(pre||{})};
   const f=(k,l,t,w)=>'<label'+(w?' class="w"':'')+'>'+l+'<input id="e-'+k+'" type="'+(t||'text')+'"'+(t==='number'?' inputmode="decimal" step="any"':'')+' value="'+esc(x[k])+'"></label>';
   openSheet('<h2 style="font-size:28px;margin-bottom:12px">'+(id?'Edit item':'New '+(x.kind==='tool'?'tool':'item'))+'</h2><div class="form">'+f('name','Name','text',1)
-   +'<label>Category<select id="e-cat">'+CATS.map(c=>'<option'+(c===x.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></label><label>Location<select id="e-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label>'
+   +'<label>Category<select id="e-cat">'+CATS.map(c=>'<option'+(c===x.cat?' selected':'')+'>'+c+'</option>').join('')+'</select></label><label>Location<select id="e-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label><label>Shelf level<select id="e-level">'+['',...LEVELS].map(l=>'<option value="'+l+'"'+(l===(x.level||'')?' selected':'')+'>'+(l||'None')+'</option>').join('')+'</select></label>'
    +f('mfr','Manufacturer')+f('part','Part number')+(x.kind==='tool'?'':f('qty','On hand','number')+f('unit','Unit (ea, box, roll, stick, ft)')+f('min','Reorder at (min)','number')+f('par','Order up to (full)','number')+f('vendor','Vendor')+f('cost','Unit cost $','number'))
    +(x.kind==='tool'?'<label>NFC tag on tool<select id="e-nfc"><option value="0">Not yet</option><option value="1"'+(x.nfc?' selected':'')+'>Installed</option></select></label><label>Tracker<select id="e-tracker">'+TRACKERS.map(t=>'<option value="'+t+'"'+(t===(x.tracker||'')?' selected':'')+'>'+(t||'None')+'</option>').join('')+'</select></label>':'')
    +f('code','UPC or label code','text',1)
    +(!id?'<div class="w upcrow"><label class="btn alt" for="upcphoto" style="gap:6px"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/></svg>'+(x.code?'Photo the UPC again':'Photo the UPC')+'</label><input type="file" id="upcphoto" accept="image/*" capture="environment" hidden><span class="note" id="upcph"></span></div>':'')
-   +f('sheet','Data sheet link (https://…)','url',1)+'</div>'
+   +f('sheet','Data sheet link (https://…)','url',1)+'<label class="w">Notes<textarea id="e-notes" rows="2" style="min-height:64px">'+esc(x.notes||'')+'</textarea></label></div>'
    +'<div class="btns" style="margin-top:14px"><button class="btn blue" data-save="'+esc(x.id)+'" data-kind="'+x.kind+'">Save</button>'+(!id&&pre?.photo?'<button class="btn alt" data-save="" data-kind="'+x.kind+'" data-next="1">Save and photo the next one</button>':'')+(id?'<button class="btn alt red" data-del="'+esc(id)+'">Delete</button>':'')+'</div>');
 }
 /* Second photo on the new-item form: the barcode. Adds the code and fills only the blanks from the UPC lookup. */
@@ -656,10 +662,10 @@ document.addEventListener('change',e=>{if(e.target.id==='upcphoto'){const f=e.ta
 function saveForm(id,kind,next){
   const g=k=>{const e=$('e-'+k);return e?e.value.trim():undefined};const n=k=>{const v=parseFloat(g(k));return isFinite(v)?v:0};
   const old=id?byId(id):null;
-  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:newPhoto||''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet')};
+  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:newPhoto||''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),level:g('level')||'',notes:g('notes')||'',mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet')};
   if(kind!=='tool'){Object.assign(x,{qty:n('qty'),unit:g('unit')||'ea',min:n('min'),par:n('par')||n('min'),vendor:g('vendor'),cost:n('cost')})}else Object.assign(x,{qty:1,unit:'ea',min:0,par:1,nfc:g('nfc')==='1',tracker:g('tracker')||''});
   if(old&&old.qty!==x.qty)log(x,'adjust',x.qty);
-  if(!old){newPhoto='';try{localStorage.setItem('se-addloc',x.loc)}catch(e){}if(x.qty)log(x,'add',x.qty,'','')}
+  if(!old){newPhoto='';try{localStorage.setItem('se-addloc',x.loc);localStorage.setItem('se-addlevel',x.level)}catch(e){}if(x.qty)log(x,'add',x.qty,'','')}
   put('items',x);render();if(next){closeSheet();toast('Saved '+x.name+'. Take the next photo.');$('addphoto').click();return}detail(x.id);toast('Saved');
 }
 
@@ -698,7 +704,7 @@ function scanResult(code,photoFile){
   if(!x){out.innerHTML='<div class="card"><b>Code '+esc(code)+' isn\'t linked to an item yet.</b><p class="note">Link it to an item you already stock, or make a new one.</p><input id="linkq" placeholder="Search items to link"><div class="list" id="linkl" style="margin-top:8px"></div><div class="btns" style="margin-top:10px">'+(standalone&&sb&&/^\d{8,14}$/.test(String(code).trim())?'<button class="btn blue" data-upc="'+esc(code)+'">Look up this UPC</button>':'')+'<button class="btn alt" data-newcode="'+esc(code)+'">New item with this code</button></div><p class="note" id="upcmsg"></p></div>';
     const draw=()=>{const q=$('linkq').value.toLowerCase();$('linkl').innerHTML=S.items.filter(i=>!q||i.name.toLowerCase().includes(q)).slice(0,6).map(i=>'<button class="row" data-link="'+esc(i.id)+'" data-code="'+esc(code)+'">'+icon(i)+'<span><div class="nm">'+esc(i.name)+'</div><div class="mt">'+esc(i.loc)+'</div></span><span class="q note">Link</span></button>').join('')};$('linkq').oninput=draw;draw();return}
   const tool=x.kind==='tool';
-  let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(x.loc)+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(tot(x))+' '+esc(x.unit)+' on hand'+(tq(x)?' ('+fmtQ(x.qty)+' warehouse)':''))+'</div></div></div>';
+  let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(where(x))+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(tot(x))+' '+esc(x.unit)+' on hand'+(tq(x)?' ('+fmtQ(x.qty)+' warehouse)':''))+'</div></div></div>';
   if(tool||scanMode==='tool'){h+=tool?(x.out?'<button class="btn blue" data-checkin="'+esc(x.id)+'" data-quick="1">Check in to '+esc(x.loc)+'</button>':'<button class="btn blue" data-checkout="'+esc(x.id)+'" data-quick="1">Check out to '+esc(pname($('who').value))+'</button>'):'<p class="note">This is a material, not a tool. Switch to Use stock or Receive.</p>'}
   else h+='<div class="step"><button data-step="-1">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1">+</button><span class="note">'+esc(x.unit)+'</span></div><div class="form" style="margin-top:10px"><label>From or to<select id="d-from"><option value="">Warehouse</option>'+truckList().map(t=>'<option'+(t===(localStorage.getItem('se-from')||'')?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Job<input list="joblist" autocomplete="off" id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-'+(scanMode==='add'?'add':'use')+'="'+esc(x.id)+'" data-quick="1">'+(scanMode==='add'?'Add to stock':'Use')+'</button><button class="btn alt" data-open="'+esc(x.id)+'">Details</button></div>';
   out.innerHTML=h+'</div>';
@@ -759,9 +765,9 @@ function labelSheet(loc,only){
 }
 async function makeLabels(){
   const msg=$('lblmsg'),loc=$('lblgo').dataset.loc,fk=$('lblfmt').value,F2=LBL[fk];try{localStorage.setItem('se-lblfmt',fk)}catch(e){}
-  const L=[];if($('lblshelf')?.checked)L.push({title:'SHELF '+loc,sub:SHELFNAME[loc]||'Scan to see everything on this shelf',url:shelfLink(loc),big:1});
+  const L=[];if($('lblshelf')?.checked)L.push({title:(/^[AB]\d+$/.test(loc)?'SHELF ':'')+loc.toUpperCase(),sub:SHELFNAME[loc]||'Scan to see everything on this shelf',url:shelfLink(loc),big:1});
   const copies=Math.max(1,Math.min(50,parseInt($('lblcopies').value)||1));
-  document.querySelectorAll('.lblit:checked').forEach(c=>{const x=byId(c.value);if(x)for(let k=0;k<copies;k++)L.push({title:x.name,sub:[x.part,x.mfr].filter(Boolean).join(' · '),loc:x.loc,url:tagLink(x)})});
+  document.querySelectorAll('.lblit:checked').forEach(c=>{const x=byId(c.value);if(x)for(let k=0;k<copies;k++)L.push({title:x.name,sub:[x.part,x.mfr].filter(Boolean).join(' · '),loc:where(x),url:tagLink(x)})});
   if(!L.length){msg.textContent='Pick at least one label.';return}
   try{msg.textContent='Building the PDF…';if(!window.jspdf)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     if(!window.qrcode)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js');
@@ -770,7 +776,7 @@ async function makeLabels(){
       const pad=F2.h>100?10:5,qs=F2.h-2*pad,q=qrcode(0,'M');q.addData(b.url);q.make();const n=q.getModuleCount(),m=qs/n;doc.setFillColor(0,0,0);
       for(let yy=0;yy<n;yy++)for(let xx=0;xx<n;xx++)if(q.isDark(yy,xx))doc.rect(x0+pad+xx*m,y0+pad+yy*m,m+.05,m+.05,'F');
       const tx=x0+pad*2+qs,tw=F2.w-(tx-x0)-pad,big=F2.h>100;let ty=y0+pad+(big?16:9);
-      doc.setFont('helvetica','bold');doc.setFontSize(b.big?(big?24:15):(big?14:9));const tl=doc.splitTextToSize(asc(b.title),tw).slice(0,b.big?1:(big?3:3));doc.text(tl,tx,ty);ty+=tl.length*(b.big?(big?26:15):(big?16:10));
+      doc.setFont('helvetica','bold');doc.setFontSize(b.big?(big?24:15):(big?14:9));const tl=doc.splitTextToSize(asc(b.title),tw).slice(0,b.big?2:(big?3:3));doc.text(tl,tx,ty);ty+=tl.length*(b.big?(big?26:15):(big?16:10));
       doc.setFont('helvetica','normal');doc.setFontSize(big?10:7);if(b.sub){const sl=doc.splitTextToSize(asc(b.sub),tw).slice(0,2);doc.text(sl,tx,ty);}
       if(b.loc){doc.setFont('helvetica','bold');doc.setFontSize(big?16:10);doc.text(asc(b.loc),x0+F2.w-pad,y0+F2.h-pad,{align:'right'})}
       pos=(pos+1)%per});
@@ -781,20 +787,21 @@ async function makeLabels(){
   }catch(e){msg.textContent='Could not make the PDF: '+(e?.message||e)}
 }
 
-/* ---------- Pick list: walk the loop A1→A10, cross over, B10→B1, then everything else ---------- */
-function walkRank(loc){const m=/^([AB])(\d+)$/.exec(loc||'');if(m){const n=+m[2];return m[1]==='A'?n:21-n}const i=S.locs.indexOf(loc);return 100+(i<0?999:i)}
+/* ---------- Pick list: walk the storage spots in the order they are listed (Setup), top shelf to bottom at each ---------- */
+const lvRank=x=>{const i=LEVELS.indexOf(x?.level||'');return i<0?LEVELS.length:i};
+function walkRank(loc){const i=S.locs.indexOf(loc);return i<0?999:i}
 function pickLines(j,c){const by={};(c.lines||[]).forEach((l,i)=>{const it=l.id&&byId(l.id);const k=it?it.id:'x'+i;const u=by[k]||(by[k]={key:k,it,name:it?it.name:(l.name||l.text),unit:it?it.unit:(l.unit||''),need:0});u.need+=+l.qty||0});
-  const P=((j.picks||{})[c.id])||{};return Object.values(by).map(u=>({...u,p:P[u.key]||null})).sort((a,b)=>(!a.it)-(!b.it)||walkRank(a.it?.loc)-walkRank(b.it?.loc)||a.name.localeCompare(b.name))}
+  const P=((j.picks||{})[c.id])||{};return Object.values(by).map(u=>({...u,p:P[u.key]||null})).sort((a,b)=>(!a.it)-(!b.it)||walkRank(a.it?.loc)-walkRank(b.it?.loc)||lvRank(a.it)-lvRank(b.it)||a.name.localeCompare(b.name))}
 function pickSummary(j,c){const P=(j.picks||{})[c.id];if(!P||!Object.keys(P).length)return '';const L=pickLines(j,c).filter(u=>u.it),done=L.filter(u=>u.p&&(u.p.took>=u.need||u.p.closed)).length,open=L.filter(u=>u.p&&!u.p.closed&&u.p.took>0&&u.p.took<u.need).length;return 'Picked '+done+' of '+L.length+(open?', '+open+' short':'')+' · '}
 let pickKey='';
 function pickSheet(key){pickKey=key;const [jid,cid]=key.split('|');const j=jobById(jid),c=(j?.checks||[]).find(x=>x.id===cid);if(!j||!c){toast('That check is gone');return}
   const L=pickLines(j,c),st=L.filter(u=>u.it),done=st.filter(u=>u.p&&(u.p.took>=u.need||u.p.closed)).length;
-  let h='<h2 style="font-size:28px;margin:6px 0 0">Pick list</h2><p class="note" style="margin:2px 0 0">'+esc(j.name)+' · check from '+fmtD(c.at)+'. In walking order: up the A side (A1 to A10), across, back down the B side (B10 to B1), then the other spots.</p>'
+  let h='<h2 style="font-size:28px;margin:6px 0 0">Pick list</h2><p class="note" style="margin:2px 0 0">'+esc(j.name)+' · check from '+fmtD(c.at)+'. In walking order: '+esc(areas().join(', '))+', then trucks and job sites. Top shelf to bottom at each.</p>'
     +'<div class="pkbar"><i style="width:'+(st.length?Math.round(done/st.length*100):0)+'%"></i></div><p class="note" style="margin:0 0 6px">'+done+' of '+st.length+' picked</p>';
   let last=null;
   st.forEach(u=>{const loc=u.it.loc;if(loc!==last){last=loc;h+='<div class="pkshelf"><span>'+esc(loc)+'</span><span class="note" style="font:inherit;font-size:14px;font-weight:500">'+esc(SHELFNAME[loc]||'')+'</span></div>'}
     const took=u.p?.took||0,rem=Math.max(0,u.need-took),full=took>=u.need,closed=u.p?.closed,have=+u.it.qty||0;
-    h+='<div class="pk'+(full||closed?' done':'')+'">'+icon(u.it)+'<div><div class="nm" style="font-weight:700;font-size:17px">'+esc(u.name)+'</div><div class="mt">Need <b>'+fmtQ(u.need)+' '+esc(u.unit)+'</b> · '+fmtQ(have)+' on the shelf'+(u.it.part?' · '+esc(u.it.part):'')+'</div>'
+    h+='<div class="pk'+(full||closed?' done':'')+'">'+icon(u.it)+'<div><div class="nm" style="font-weight:700;font-size:17px">'+esc(u.name)+'</div><div class="mt">'+(u.it.level?esc(u.it.level)+' shelf · ':'')+'Need <b>'+fmtQ(u.need)+' '+esc(u.unit)+'</b> · '+fmtQ(have)+' on the shelf'+(u.it.part?' · '+esc(u.it.part):'')+'</div>'
       +(took?'<div class="mt">Took '+fmtQ(took)+(u.p.by?' · '+esc(u.p.by):'')+(rem&&!closed?' · <b style="color:var(--red)">'+fmtQ(rem)+' still needed</b>':'')+(closed&&rem?' · rest not needed':'')+'</div>':'')
       +'<div class="pkrow">'+(full||closed?'<span class="pkok">✓ Picked</span>':'<input type="number" inputmode="decimal" min="0" step="any" id="pq-'+esc(u.key)+'" value="'+fmtQ(rem)+'" aria-label="Quantity taken"><span class="note">'+esc(u.unit)+'</span><button class="btn blue pkbtn" data-ptake="'+esc(u.key)+'">'+(took?'Take more':'✓ Took it')+'</button>')
       +(took?'<button class="btn sm alt" data-pundo="'+esc(u.key)+'">Undo</button>':'')+(took&&rem&&!closed?'<button class="btn sm alt" data-pclose="'+esc(u.key)+'">Rest not needed</button>':'')+'</div></div></div>'});
@@ -1382,7 +1389,7 @@ async function jobXlsx(btn){
 function renderSetup(){
   $('setupout').innerHTML='<h2 class="sect">Labels and tags</h2><div class="prose"><ul><li><b>Shelves and materials:</b> printed QR labels (use the code on each item, such as SE1012). Scan them from the Scan tab.</li><li><b>Tools:</b> an on-metal NFC sticker holding the tool\'s link. Tap the phone to the tool and its page opens, ready to check out or in. Any iPhone from the XS on reads these with no app.</li><li><b>Costly tools that go missing:</b> add a Bluetooth tracker (AirTag, or ONE-KEY on Milwaukee tools) for a live location. This app records the last check-in or check-out, not where a tool is now.</li></ul></div><p class="note">'+S.items.filter(x=>x.kind==='tool'&&!x.nfc).length+' tools still need an NFC tag.</p><div class="btns"><button class="btn alt" id="copytags">Copy all tool tag links</button></div>'
   +'<h2 class="sect">People</h2><div class="chips" style="flex-wrap:wrap">'+S.people.map(p=>'<span class="chip">'+esc(p.name)+' <button style="border:0;background:none;font-size:18px" data-delp="'+esc(p.id)+'" aria-label="Remove">×</button></span>').join('')+'</div><div class="search"><input id="newp" placeholder="Add a person"><button class="btn" id="addp">Add</button></div>'
-  +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!SHELVES.includes(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
+  +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!isArea(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
   +(()=>{const co={...CO0,...S.co},sups=[...new Set([...Object.keys(co.suppliers||{}),...S.items.filter(x=>x.kind==='material'&&x.vendor).map(x=>x.vendor)])].sort();F.cosup=sups.includes(F.cosup)?F.cosup:sups[0]||'';const sp=(co.suppliers||{})[F.cosup]||{};
     return '<h2 class="sect">Company details</h2><p class="note">Printed at the top of purchase orders.</p><div class="form"><label class="w">Company name<input id="co-name" value="'+esc(co.name)+'"></label><label class="w">Address<textarea id="co-address" rows="2" style="min-height:64px" placeholder="Street\nBozeman, MT 59715">'+esc(co.address)+'</textarea></label><label>Phone<input id="co-phone" value="'+esc(co.phone)+'"></label><label>Email<input id="co-email" value="'+esc(co.email)+'"></label><label class="w">Website<input id="co-web" value="'+esc(co.web||'')+'"></label></div>'
     +'<h2 class="sect">Supplier contact</h2><div class="form"><label class="w">Supplier<select id="cs-pick">'+sups.map(v=>'<option'+(v===F.cosup?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label class="w">Address<textarea id="cs-address" rows="2" style="min-height:64px">'+esc(sp.address||'')+'</textarea></label><label>Phone<input id="cs-phone" value="'+esc(sp.phone||'')+'"></label><label>Email<input id="cs-email" value="'+esc(sp.email||'')+'"></label><label class="w">Our account #<input id="cs-account" value="'+esc(sp.account||'')+'"></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" id="cosave">Save company and supplier details</button></div>'})()
@@ -1552,7 +1559,7 @@ function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s
   $('mode').textContent='Inventory · '+(shared?'shared, live':standalone&&sb?'signing in…':'saved on this device')}
 addEventListener('hashchange',()=>{render();scrollTo(0,0);openDeep()});
 function openDeep(){const h=location.hash.slice(1);if(h.startsWith('shelf-')){goShelf(decodeURIComponent(h.slice(6)));return}const x=deep();if(x)detail(x.id)}
-function goShelf(l){if(!S.locs.includes(l)&&!SHELVES.includes(l)){toast('Shelf '+l+' is not set up');return}F.loc=l;F.cat='';F.q='';if($('q'))$('q').value='';if(location.hash!=='#stock')location.hash='stock';else renderStock();setTimeout(()=>$('count')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}
+function goShelf(l){if(!S.locs.includes(l)){toast('Shelf '+l+' is not set up');return}F.loc=l;F.cat='';F.q='';if($('q'))$('q').value='';if(location.hash!=='#stock')location.hash='stock';else renderStock();setTimeout(()=>$('count')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;const d=t.dataset;
