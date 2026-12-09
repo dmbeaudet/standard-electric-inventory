@@ -95,6 +95,15 @@ textarea{min-height:200px;resize:vertical;line-height:1.4}
 .tag{display:inline-block;font-size:13px;font-weight:600;border-radius:5px;padding:1px 7px;white-space:nowrap}
 .tag.red{background:var(--redbg);color:var(--red)}
 .tag.blue{background:var(--bluebg);color:var(--blue)}
+.tag.green{background:light-dark(#e3f3e8,#16301f);color:light-dark(#1d7a3a,#6fd08f)}
+.tag.amber{background:light-dark(#fff3d6,#332a12);color:light-dark(#8a5a00,#f2c14e)}
+.jrow{cursor:pointer}
+.jrow:active{background:var(--steel)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 8px}
+.tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.tbl th{font-size:12px;color:var(--mut);font-weight:600}
+.tbl .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+#trends summary{font-weight:700;font-size:17px;padding:12px 0;cursor:pointer}
 .tag.grey{background:var(--steel);color:var(--mut)}
 .btn{border:0;border-radius:10px;padding:12px 16px;min-height:46px;font-weight:600;background:var(--ink);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .btn.alt{background:var(--steel);color:var(--ink)}
@@ -258,9 +267,16 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 </section>
 
 <section class="view" id="v-job">
-  <h1 class="title">Check a job</h1>
+  <h1 class="title">Jobs</h1>
+  <p class="sub">Every job with its status, prints by revision, material checks and what was pulled from stock.</p>
+  <div id="jobsbanner"></div>
+  <div class="chips" id="jobchips"></div>
+  <div class="form" style="grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-bottom:6px"><label><input id="jobsearch" type="search" placeholder="Search jobs, customers, addresses" aria-label="Search jobs"></label><button class="btn blue" id="jobnew">New job</button></div>
+  <div id="jobrows" class="list"></div>
+  <details id="trends"><summary>Material trends and job pipeline</summary><div id="trendout"></div></details>
+  <h1 class="title" id="chk" style="margin-top:26px">Check a job</h1>
   <p class="sub">Start from a material list or from the electrical plan sheets. Either way it is checked against stock: what you have, what is short, and what you don't carry.</p>
-  <div class="form" style="margin-bottom:10px"><label class="w">Job name<input id="jobname" placeholder="e.g. Hansen basement finish"></label></div>
+  <div class="form" style="margin-bottom:10px"><label class="w">Job<select id="jobpick"><option value="">Quick check (not saved)</option></select></label><label class="w" id="jobnamel">Name for this check<input id="jobname" placeholder="e.g. Hansen basement finish"></label></div>
   <div class="seg" id="jseg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-jmode="list" class="on">Material list</button><button data-jmode="plan">From a blueprint</button></div>
   <div id="jm-plan" hidden>
     <label class="scanbox" for="planfile" style="min-height:150px">
@@ -318,11 +334,12 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
   <a href="#tools" data-tab="tools"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a4 4 0 0 0 5 5L11 20a2.1 2.1 0 0 1-3-3l8.7-8.7a4 4 0 0 1-2-2z"/></svg>Tools</a>
   <a href="#scan" data-tab="scan" class="scan"><span class="b"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 9v6M11 9v6M15 9v6M17 9v6"/></svg></span><em>Scan</em></a>
   <a href="#reorder" data-tab="reorder"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4h2l2.4 11h11L21 7H6.2"/><circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/></svg>Reorder<span class="badge" id="robadge" hidden></span></a>
-  <a href="#job" data-tab="job"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="m8.5 14 2.5 2.5 4.5-5"/></svg>Job</a>
+  <a href="#job" data-tab="job"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4h6v3H9zM7 5H5v16h14V5h-2"/><path d="m8.5 14 2.5 2.5 4.5-5"/></svg>Jobs</a>
 </nav>
 
 <div class="sheet" id="sheet"><div class="bk" data-act="close"></div><div class="pn" id="pn" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
+<datalist id="joblist"></datalist>
 <div class="cam" id="cam2" hidden><video id="vid" playsinline muted></video><div class="aim"></div><div class="bar"><span>Point at a barcode or QR label</span><button class="btn alt" id="camstop">Cancel</button></div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" async></script>
@@ -461,7 +478,7 @@ function put(coll,obj){ // one write path for every change
 function del(coll,id){S[coll]=S[coll].filter(x=>x.id!==id);if(shared)shared.collection(coll).doc(id).delete().catch(()=>{});saveLocal()}
 function log(it,act,qty,job,from){const me=$('who').value;put('log',{id:uid('l'),ts:Date.now(),who:me,itemId:it.id,item:it.name,act,qty,job:job||'',from:from||''});S.log.sort((a,b)=>b.ts-a.ts)}
 
-S=loadLocal();
+S=loadLocal();if(!Array.isArray(S.jobs))S.jobs=[];
 const CO0={id:'company',name:'Standard Electric Company',address:'Bozeman, MT',phone:'(406) 548-2852',email:'info@standardelectricmt.com',web:'standardelectricmt.com',suppliers:{'CED Bozeman':{address:'38 Quail Run Rd\nBozeman, MT',phone:'(406) 587-5566',email:'',account:''}}};
 if(!S.co)S.co={...CO0};
 function saveCo(){S.co={...CO0,...S.co,id:'company'};saveLocal();if(shared)shared.collection('meta').doc('company').set(JSON.parse(JSON.stringify(S.co))).catch(err=>toast('Could not save company details: '+(err?.message||'refused')))}
@@ -551,13 +568,13 @@ function detail(id){
   let act;
   if(tool){
     act=x.out?'<p><span class="tag blue">Out</span> with <b>'+esc(pname(x.out.who))+'</b> since '+ago(x.out.since)+(x.out.job?' · '+esc(x.out.job):'')+'</p><div class="form"><label class="w">Return to<select id="d-loc">'+S.locs.map(l=>'<option'+(l===x.loc?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkin="'+esc(id)+'">Check in</button></div>'
-      :'<p><span class="tag grey">In</span> at <b>'+esc(x.loc)+'</b></p><div class="form"><label>Who<select id="d-who">'+S.people.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===$('who').value?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Job<input id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkout="'+esc(id)+'">Check out</button></div>';
+      :'<p><span class="tag grey">In</span> at <b>'+esc(x.loc)+'</b></p><div class="form"><label>Who<select id="d-who">'+S.people.map(p=>'<option value="'+esc(p.id)+'"'+(p.id===$('who').value?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></label><label>Job<input list="joblist" autocomplete="off" id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-checkout="'+esc(id)+'">Check out</button></div>';
   }else{
     const trs=truckList(),fromOpt=sel=>'<option value="">'+esc(x.loc)+' (warehouse)</option>'+trs.map(t=>'<option'+(t===sel?' selected':'')+'>'+esc(t)+'</option>').join('');const lastFrom=localStorage.getItem('se-from')||'';
     act='<div style="display:flex;align-items:end;gap:16px;flex-wrap:wrap"><div><div class="big'+(isLow(x)?' lowt':'')+'">'+fmtQ(tot(x))+'</div><div class="note">'+esc(x.unit)+' on hand in all places · min '+fmtQ(x.min)+' · full '+fmtQ(x.par)+'</div></div>'+(isLow(x)?'<span class="tag red">Low</span>':'')+(x.onOrder?'<span class="tag blue">'+fmtQ(x.onOrder)+' on order</span>':'')+'</div>'
      +'<div class="hist" style="margin-top:10px">'+[[x.loc+' (warehouse)',x.qty]].concat(trs.map(t=>[t,(x.trucks||{})[t]||0])).map(([l,n])=>'<div><span>'+esc(l)+'</span><span><b>'+fmtQ(n)+'</b> '+esc(x.unit)+'</span></div>').join('')+'</div>'
      +'<div class="card"><div class="step"><button data-step="-1" aria-label="Less">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1" aria-label="More">+</button><span class="note">'+esc(x.unit)+'</span></div>'
-     +'<div class="form" style="margin-top:10px"><label>From or to<select id="d-from">'+fromOpt(lastFrom)+'</select></label><label>Job (optional)<input id="d-job" value="'+esc(lastJob)+'"></label></div>'
+     +'<div class="form" style="margin-top:10px"><label>From or to<select id="d-from">'+fromOpt(lastFrom)+'</select></label><label>Job (optional)<input list="joblist" autocomplete="off" id="d-job" value="'+esc(lastJob)+'"></label></div>'
      +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-use="'+esc(id)+'">Use</button><button class="btn alt" data-add="'+esc(id)+'">Add stock</button><button class="btn alt" data-count="'+esc(id)+'">Set count</button></div></div>'
      +(trs.length?'<details><summary>Move stock between the warehouse and trucks</summary><div class="form" style="margin-top:8px"><label>How many<input id="mv-n" type="number" inputmode="decimal" value="1" min="0"></label><label>From<select id="mv-f">'+fromOpt('')+'</select></label><label class="w">To<select id="mv-t">'+fromOpt(trs[0])+'</select></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" data-move="'+esc(id)+'">Move</button></div></details>':'');
   }
@@ -622,7 +639,7 @@ function scanResult(code,photoFile){
   const tool=x.kind==='tool';
   let h='<div class="card"><div class="dh" style="grid-template-columns:64px minmax(0,1fr)">'+icon(x)+'<div><b class="cond" style="font-size:22px">'+esc(x.name)+'</b><div class="mt">'+esc(x.loc)+' · '+(tool?(x.out?'out with '+esc(pname(x.out.who)):'in'):fmtQ(tot(x))+' '+esc(x.unit)+' on hand'+(tq(x)?' ('+fmtQ(x.qty)+' warehouse)':''))+'</div></div></div>';
   if(tool||scanMode==='tool'){h+=tool?(x.out?'<button class="btn blue" data-checkin="'+esc(x.id)+'" data-quick="1">Check in to '+esc(x.loc)+'</button>':'<button class="btn blue" data-checkout="'+esc(x.id)+'" data-quick="1">Check out to '+esc(pname($('who').value))+'</button>'):'<p class="note">This is a material, not a tool. Switch to Use stock or Receive.</p>'}
-  else h+='<div class="step"><button data-step="-1">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1">+</button><span class="note">'+esc(x.unit)+'</span></div><div class="form" style="margin-top:10px"><label>From or to<select id="d-from"><option value="">Warehouse</option>'+truckList().map(t=>'<option'+(t===(localStorage.getItem('se-from')||'')?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Job<input id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-'+(scanMode==='add'?'add':'use')+'="'+esc(x.id)+'" data-quick="1">'+(scanMode==='add'?'Add to stock':'Use')+'</button><button class="btn alt" data-open="'+esc(x.id)+'">Details</button></div>';
+  else h+='<div class="step"><button data-step="-1">−</button><input id="d-n" type="number" inputmode="decimal" value="1" min="0" aria-label="Quantity"><button data-step="1">+</button><span class="note">'+esc(x.unit)+'</span></div><div class="form" style="margin-top:10px"><label>From or to<select id="d-from"><option value="">Warehouse</option>'+truckList().map(t=>'<option'+(t===(localStorage.getItem('se-from')||'')?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label><label>Job<input list="joblist" autocomplete="off" id="d-job" value="'+esc(lastJob)+'"></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" data-'+(scanMode==='add'?'add':'use')+'="'+esc(x.id)+'" data-quick="1">'+(scanMode==='add'?'Add to stock':'Use')+'</button><button class="btn alt" data-open="'+esc(x.id)+'">Details</button></div>';
   out.innerHTML=h+'</div>';
 }
 async function identify(file){
@@ -660,7 +677,7 @@ function localMatch(text){
     return {text:line,qty,id:bs>=.5?best.id:null,note:bs>=.5&&bs<.75?'loose match, check it':''}});
 }
 function clearJob(){$('jobout').innerHTML='';$('jobeng').textContent='';lastRes=null}
-const jobName=src=>$('jobname').value.trim()||(src==='blueprint'&&planImgs[0]?(planImgs[0].file||'').replace(/\.[a-z0-9]+$/i,''):'')||'Job';
+const jobName=src=>(curJob&&jobById(curJob)?.name)||$('jobname').value.trim()||(src==='blueprint'&&planImgs[0]?(planImgs[0].file||'').replace(/\.[a-z0-9]+$/i,''):'')||'Job';
 async function runJob(){
   const text=$('jobtext').value;if(!text.trim()){toast('Type or paste a material list first');return}
   $('jobout').innerHTML='<div class="card">Checking…</div>';let lines,eng;
@@ -676,6 +693,7 @@ function showJob(lines,src='list'){const job=jobName(src);
   const R=lines.map(evalLine);
   R.sort((a,b)=>['short','none','tight','ok'].indexOf(a.st)-['short','none','tight','ok'].indexOf(b.st));
   lastRes={job:job||'Job',R,when:new Date(),who:pname($('who').value),source:src,eng:$('jobeng').textContent,counts:{...counts},risk:null,qa:[]};lastRes.code=lastRes.source==='blueprint'?[...codeFindings]:[];
+  if(curJob&&jobById(curJob)){lastRes.jobId=curJob;lastRes.checkId=uid('c')}
   renderJob();
 }
 function renderJob(){const L=lastRes;if(!L)return;const R=L.R,job=L.job;
@@ -683,7 +701,7 @@ function renderJob(){const L=lastRes;if(!L)return;const R=L.R,job=L.job;
   const lab={ok:['In stock','grey'],tight:['In stock, low after','blue'],short:['Short','red'],none:['Not stocked','red']};
   const subs=R.filter(r=>r.sub);
   $('jobout').innerHTML='<div class="figs"><div class="fig"><b>'+R.length+'</b><span>lines</span></div><div class="fig"><b>'+(c('ok')+c('tight'))+'</b><span>covered</span></div><div class="fig red"><b>'+c('short')+'</b><span>short</span></div><div class="fig red"><b>'+c('none')+'</b><span>not stocked</span></div></div>'
-    +'<div class="btns" style="margin-bottom:8px">'+(c('short')?'<button class="btn blue" id="addshort">Add shortages to reorder list</button>':'')+'<button class="btn alt" id="jobpdf">Job summary PDF</button><button class="btn alt" id="jobxlsx">Excel for quoting</button></div><p class="note" id="exportmsg"></p>'
+    +(L.jobId?'<p class="note">Saved to <b>'+esc(job)+'</b>. Substitutions and questions save to the job too.</p>':'')+'<div class="btns" style="margin-bottom:8px">'+(L.jobId?'':'<button class="btn alt" id="savetojob">Save to a job</button>')+(c('short')?'<button class="btn blue" id="addshort">Add shortages to reorder list</button>':'')+'<button class="btn alt" id="jobpdf">Job summary PDF</button><button class="btn alt" id="jobxlsx">Excel for quoting</button></div><p class="note" id="exportmsg"></p>'
     +(subs.length?'<p class="note"><b>'+subs.length+' substitution'+(subs.length>1?'s':'')+'</b> on this job. They are marked below and in the PDF and Excel.</p>':'')
     +R.map((r,i)=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div>'
       +(r.sub?'<div class="mt" style="color:var(--blue)"><b>Substitute</b> for '+esc(r.sub.from)+(r.sub.reason?' · '+esc(r.sub.reason):'')+' <button class="btn sm alt" style="min-height:28px;padding:2px 8px" data-unsub="'+i+'">Undo</button></div>':'')
@@ -694,6 +712,8 @@ function renderJob(){const L=lastRes;if(!L)return;const R=L.R,job=L.job;
     +(sample?'<div class="form"><label class="w">Your question or direction<textarea id="jq" style="min-height:70px"></textarea></label></div><div class="btns" style="margin-top:8px"><button class="btn blue" id="jqgo">Ask</button></div>':'');
   if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
   if($('jqgo'))$('jqgo').onclick=()=>askJob($('jqgo'));
+  if($('savetojob'))$('savetojob').onclick=saveToJobSheet;
+  const sig=JSON.stringify([R.map(r=>r.sub?r.sub.at:0),L.qa.length,!!L.risk]);if(L.jobId&&sig!==L.sig){L.sig=sig;saveCheck(L)}
 }
 function setSub(i,nl,reason){const L=lastRes,r=L.R[i];const orig=r.sub?r.sub.orig:{text:r.text,qty:r.qty,id:r.it?r.it.id:null,note:r.note||''};const from=r.sub?r.sub.from:fmtQ(r.qty)+' '+(r.it?r.it.unit+' ':'')+lineName(r);
   const n=evalLine({text:r.text,qty:nl.qty,id:nl.id||null,note:r.note||''});if(!n.it&&nl.text)n.text=nl.text;
@@ -872,7 +892,8 @@ async function startCloud(session){
   if(!ok){const m=se?'Signed in, but the staff check failed ('+se.message+'). Ask the office to check the staff table.':(email||'This email')+' is signed in but is not on the staff list. Ask the office to add it to the staff table in Supabase, spelled exactly like this.';quietOut=true;await sb.auth.signOut({scope:'local'});quietOut=false;showLogin(m);return}
   $('sheet').querySelector('.bk').setAttribute('data-act','close');closeSheet();
   const got={};
-  for(const t of TABLES){const {data,error}=await (t==='log'?sb.from(t).select('id,data').order('updated_at',{ascending:false}).limit(300):sb.from(t).select('id,data'));if(error){toast('Could not load '+t+': '+error.message);return}got[t]=data.map(r=>r.data)}
+  for(const t of TABLES){const {data,error}=await (t==='log'?sb.from(t).select('id,data').order('updated_at',{ascending:false}).limit(2000):sb.from(t).select('id,data'));if(error){toast('Could not load '+t+': '+error.message);return}got[t]=data.map(r=>r.data)}
+  {const {data,error}=await sb.from('jobs').select('id,data');jobsMissing=!!error;got.jobs=error?[]:data.map(r=>r.data)}
   if(!got.items.length){$('banner').innerHTML='<div class="banner"><b>The shared database is empty.</b> Start it with this sample inventory, then edit it to match the shop? <div class="btns" style="margin-top:8px"><button class="btn sm blue" id="seeddb">Start shared inventory</button></div></div>';return}
   applyCloud(got);
   let skip=false;try{skip=!!localStorage.getItem(pkKey+'-skip')}catch(e){}
@@ -881,12 +902,12 @@ async function startCloud(session){
   const p=st?.name&&S.people.find(x=>x.name.toLowerCase()===st.name.toLowerCase());if(p){$('who').value=p.id;try{localStorage.setItem(meKey,p.id)}catch(e){}}
 }
 function applyCloud(got){
-  shared=SBDB;S.items=got.items;if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
+  shared=SBDB;S.items=got.items;S.jobs=got.jobs||S.jobs||[];if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
   const locs=got.meta.find?.(m=>Array.isArray(m.list));if(locs)S.locs=[...locs.list];
   const co=got.meta.find?.(m=>m&&m.id==='company');if(co)S.co={...CO0,...co};
   renderWho();render();openDeep();
   sb.channel('inventory').on('postgres_changes',{event:'*',schema:'public'},p=>{
-    const t=p.table;if(!TABLES.includes(t))return;
+    const t=p.table;if(!TABLES.includes(t)&&t!=='jobs')return;
     if(t==='meta'){if(p.new?.data?.list)S.locs=[...p.new.data.list];if(p.new?.data?.id==='company')S.co={...CO0,...p.new.data};render();return}
     if(p.eventType==='DELETE'){S[t]=S[t].filter(x=>x.id!==p.old.id)}else{const o=p.new.data;const i=S[t].findIndex(x=>x.id===o.id);if(i<0)S[t].unshift(o);else S[t][i]=o}
     if(t==='log')S.log.sort((a,b)=>b.ts-a.ts);if(t==='people')renderWho();render();
@@ -1094,12 +1115,153 @@ function renderSetup(){
   listPasskeys();
 }
 
+/* ---------- Saved jobs: status, prints by revision, saved checks, material trends ---------- */
+const JST=['Budgeting','Quoted','Awarded','In progress','On hold','Complete','Lost'];
+const JCOL={Budgeting:'grey',Quoted:'blue',Awarded:'green','In progress':'green','On hold':'amber',Complete:'grey',Lost:'red'};
+const jActive=j=>!['Complete','Lost'].includes(j.status);
+let jobsMissing=false,curJob='';F.jst='Active';F.jq='';
+const jobById=id=>(S.jobs||[]).find(j=>j.id===id);
+const meName=()=>pname($('who').value);
+const jNames=j=>[j.name,...(j.aka||[])].map(n=>String(n).toLowerCase());
+const fmtD=t=>t?new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+const fmtSize=b=>b>1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB';
+function saveJob(j){if(shared&&jobsMissing){toast('Jobs cannot be saved until the office runs supabase/jobs.sql in Supabase');return false}j.updated=Date.now();put('jobs',j);renderJobs();return true}
+function newJob(name,status){return {id:uid('j'),name,status:status||'Budgeting',customer:'',contact:'',address:'',due:'',amount:0,notes:'',created:Date.now(),by:meName(),prints:[],checks:[],history:[{at:Date.now(),by:meName(),what:'Created as '+(status||'Budgeting')}]}}
+const latestRev=j=>(j.prints||[])[0]?.rev||'';
+function nextRev(j){const r=latestRev(j);if(!r)return 'Rev 0';const m=r.match(/^(.*?)(\d+)\s*$/);return m?m[1]+(+m[2]+1):''}
+
+function renderJobList(){const d=$('joblist');if(d)d.innerHTML=(S.jobs||[]).filter(jActive).map(j=>'<option value="'+esc(j.name)+'">').join('')}
+function renderJobPick(){const s=$('jobpick');if(!s)return;const L=(S.jobs||[]).filter(j=>jActive(j)||j.id===curJob).sort((a,b)=>a.name.localeCompare(b.name));
+  s.innerHTML='<option value="">Quick check (not saved)</option>'+L.map(j=>'<option value="'+esc(j.id)+'"'+(j.id===curJob?' selected':'')+'>'+esc(j.name)+' · '+esc(j.status)+'</option>').join('');
+  $('jobnamel').hidden=!!curJob}
+function pickJob(id){curJob=id||'';renderJobPick()}
+function renderJobs(){const J=S.jobs||[];
+  $('jobsbanner').innerHTML=shared&&jobsMissing?'<div class="banner"><b>Jobs need one more database step.</b> In Supabase, open SQL Editor, paste <b>supabase/jobs.sql</b> from the repo, and click Run. Then reload the app.</div>':'';
+  const cnt=s=>s==='Active'?J.filter(jActive).length:s==='All'?J.length:J.filter(j=>j.status===s).length;
+  $('jobchips').innerHTML=['Active',...JST,'All'].filter(s=>s==='Active'||s==='All'||cnt(s)).map(s=>'<button class="chip'+(F.jst===s?' on':'')+'" data-jst="'+esc(s)+'">'+esc(s)+' · '+cnt(s)+'</button>').join('');
+  const q=F.jq.toLowerCase();
+  const L=J.filter(j=>F.jst==='All'||(F.jst==='Active'?jActive(j):j.status===F.jst)).filter(j=>!q||[j.name,j.customer,j.address,j.contact,j.notes].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.updated||0)-(a.updated||0));
+  $('jobrows').innerHTML=L.length?L.map(j=>{const c=(j.checks||[])[0];return '<div class="jr jrow" role="button" tabindex="0" data-jopen="'+esc(j.id)+'"><div><div class="nm">'+esc(j.name)+'</div><div class="mt">'+[j.customer,latestRev(j)&&'Prints '+latestRev(j),c&&'Checked '+fmtD(c.at)+(c.short+c.none?' · '+(c.short+c.none)+' short':''),j.due&&jActive(j)&&'Bid due '+fmtD(j.due+'T12:00')].filter(Boolean).map(esc).join(' · ')+'</div></div><div class="nums"><span class="tag '+(JCOL[j.status]||'grey')+'">'+esc(j.status)+'</span><div class="note">'+(+j.amount?'$'+Math.round(j.amount).toLocaleString():ago(j.updated||j.created))+'</div></div></div>'}).join('')
+    :'<div class="empty">'+(J.length?'No jobs match.':'No saved jobs yet. Tap New job to add one, or save a material check to a job.')+'</div>';
+  renderJobPick();renderJobList();if($('trends').open)renderTrends();
+}
+function renderTrends(){const J=S.jobs||[],since=Date.now()-90*day;
+  const pipe=JST.map(s=>{const js=J.filter(j=>j.status===s);return {s,n:js.length,v:js.reduce((a,j)=>a+(+j.amount||0),0)}}).filter(x=>x.n);
+  const won=J.filter(j=>['Awarded','In progress','Complete'].includes(j.status)).length,lost=J.filter(j=>j.status==='Lost').length;
+  const use={},ord={};S.log.filter(l=>l.ts>=since).forEach(l=>{const b=l.act==='use'?use:l.act==='order'?ord:null;if(!b)return;const u=b[l.itemId]||(b[l.itemId]={q:0,n:0,jobs:new Set(),name:l.item});u.q+=+l.qty||0;u.n++;if(l.job)u.jobs.add(l.job.toLowerCase())});
+  const rows=o=>Object.entries(o).map(([id,u])=>({...u,it:byId(id)}));
+  const topUse=rows(use).sort((a,b)=>b.q*(b.it?.cost||0)-a.q*(a.it?.cost||0)||b.q-a.q).slice(0,10);
+  const topOrd=rows(ord).sort((a,b)=>b.n-a.n||b.q-a.q).slice(0,8);
+  const short={},none={};J.forEach(j=>{const c=(j.checks||[])[0];if(!c)return;(c.lines||[]).forEach(l=>{
+    if(l.st==='short'&&l.id){const s=short[l.id]||(short[l.id]={jobs:0,gap:0,name:l.name,unit:l.unit});s.jobs++;s.gap+=Math.max(0,l.qty-(l.have||0))}
+    if(l.st==='none'){const k=String(l.text).replace(/[-–:x×]\s*\d+(\.\d+)?\s*[a-z]*\s*$/i,'').trim();const kk=k.toLowerCase();(none[kk]||(none[kk]={name:k,jobs:new Set()})).jobs.add(j.id)}})});
+  const sh=Object.values(short).sort((a,b)=>b.jobs-a.jobs||b.gap-a.gap).slice(0,10);
+  const ns=Object.values(none).sort((a,b)=>b.jobs.size-a.jobs.size).slice(0,10);
+  const tbl=(head,body)=>body.length?'<table class="tbl"><tr>'+head.map((h,i)=>'<th'+(i?' class="r"':'')+'>'+h+'</th>').join('')+'</tr>'+body.map(r=>'<tr>'+r.map((c,i)=>'<td'+(i?' class="r"':'')+'>'+c+'</td>').join('')+'</tr>').join('')+'</table>':'<p class="note">Nothing yet.</p>';
+  $('trendout').innerHTML='<h2 class="sect">Job pipeline</h2>'+tbl(['Status','Jobs','Quoted'],pipe.map(x=>[esc(x.s),x.n,x.v?'$'+Math.round(x.v).toLocaleString():'']))+(won+lost?'<p class="note">Win rate '+Math.round(100*won/(won+lost))+'% ('+won+' won, '+lost+' lost).</p>':'')
+    +'<h2 class="sect">Most used, last 90 days</h2>'+tbl(['Material','Used','Jobs','Value'],topUse.map(u=>[esc(u.name),fmtQ(u.q)+' '+esc(u.it?.unit||''),u.jobs.size||'',u.it?.cost?'$'+Math.round(u.q*u.it.cost).toLocaleString():'']))
+    +'<h2 class="sect">Short on job checks</h2><p class="note" style="margin-top:-4px">From the latest check saved on each job.</p>'+tbl(['Material','Jobs','Short by'],sh.map(s=>[esc(s.name),s.jobs,fmtQ(s.gap)+' '+esc(s.unit||'')]))
+    +'<h2 class="sect">Reordered most, last 90 days</h2>'+tbl(['Material','Times','Qty'],topOrd.map(u=>[esc(u.name),u.n,fmtQ(u.q)+' '+esc(u.it?.unit||'')]))
+    +'<h2 class="sect">Asked for but not stocked</h2><p class="note" style="margin-top:-4px">Things that keep showing up on jobs may be worth carrying.</p>'+tbl(['Line on the job','Jobs'],ns.map(x=>[esc(x.name),x.jobs.size]))
+    +'<p class="note">Usage comes from the activity log (anything used with a job name picked). It fills in as the crew uses the app.</p>';
+}
+function jobSheet(id){const j=id?jobById(id):null;const x=j||{name:'',status:'Budgeting'};
+  const f=(k,lab,o={})=>'<label'+(o.w?' class="w"':'')+'>'+lab+'<input id="jf-'+k+'"'+(o.type?' type="'+o.type+'"':'')+(o.type==='number'?' inputmode="decimal"':'')+(o.ph?' placeholder="'+o.ph+'"':'')+' value="'+esc(x[k]===0?'':x[k]??'')+'"></label>';
+  let h='<h2 style="font-size:28px;margin:6px 0 2px">'+(j?esc(j.name):'New job')+'</h2>'+(j?'<p class="note" style="margin-top:0"><span class="tag '+(JCOL[j.status]||'grey')+'">'+esc(j.status)+'</span> · added '+fmtD(j.created)+(j.by?' by '+esc(j.by):'')+'</p>':'')
+    +'<div class="form">'+f('name','Job name',{w:1,ph:'e.g. Hansen basement finish'})+'<label>Status<select id="jf-status">'+JST.map(s=>'<option'+(s===x.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+f('amount','Quote amount ($)',{type:'number'})
+    +f('customer','Customer or GC')+f('contact','Contact')+f('address','Job address',{w:1})+f('due','Bid due',{type:'date'})+f('start','Start date',{type:'date'})
+    +'<label class="w">Notes<textarea id="jf-notes" style="min-height:70px">'+esc(x.notes||'')+'</textarea></label>'+(j?'<label class="w">Why the status changed (optional)<input id="jf-snote" placeholder="e.g. lost on price, owner paused"></label>':'')+'</div>'
+    +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-jsave="'+(j?esc(j.id):'')+'">'+(j?'Save changes':'Create job')+'</button>'+(j?'<button class="btn alt" data-jcheck="'+esc(j.id)+'">Run a material check</button>':'')+'</div>';
+  if(j){
+    const P=j.prints||[];const revs=[...new Set(P.map(p=>p.rev))];
+    h+='<h2 class="sect">Prints</h2><div class="form"><label>Revision<input id="jp-rev" value="'+esc(nextRev(j))+'" placeholder="e.g. Rev 2, IFC, Bid set"></label><label>Revision date<input id="jp-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label><label class="w">What changed (optional)<input id="jp-note" placeholder="e.g. added kitchen island circuits"></label></div>'
+      +'<div class="btns" style="margin-top:8px"><label class="btn blue" for="jp-file">Upload prints</label><input type="file" id="jp-file" data-jid="'+esc(j.id)+'" accept="application/pdf,.pdf,image/*" multiple hidden></div><p class="note" id="jp-msg">PDFs or photos. Each upload is filed under the revision above.</p>'
+      +revs.map((r,ri)=>{const ps=P.filter(p=>p.rev===r);return '<div class="vendor"><span>'+esc(r)+(ri===0?' <span class="tag blue" style="font-family:inherit">Current</span>':'')+'</span><span class="note">'+esc(ps[0].date?fmtD(ps[0].date+'T12:00'):fmtD(ps[0].at))+'</span></div>'+(ps[0].note?'<p class="note" style="margin:0 0 4px">'+esc(ps[0].note)+'</p>':'')
+        +ps.map(p=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><div class="nm" style="word-break:break-word">'+esc(p.name)+'</div><div class="mt">'+fmtSize(p.size||0)+' · '+esc(p.by||'')+' · '+fmtD(p.at)+'</div></span><button class="btn sm alt" data-popen="'+esc(j.id+'|'+p.id)+'">Open</button><button class="btn sm" data-pcheck="'+esc(j.id+'|'+p.id)+'">Count</button></div>').join('')}).join('');
+    const C=j.checks||[];
+    h+='<h2 class="sect">Material checks</h2>'+(C.length?C.map(c=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+fmtD(c.at)+' · '+(c.source==='blueprint'?'From the prints':'Material list')+'</div><div class="mt">'+(c.lines||[]).length+' lines · '+c.short+' short · '+c.none+' not stocked'+(c.cost?' · est. $'+Math.round(c.cost).toLocaleString():'')+(c.by?' · '+esc(c.by):'')+((c.lines||[]).some(l=>l.sub)?' · has substitutes':'')+'</div></span><button class="btn sm alt" data-copen="'+esc(j.id+'|'+c.id)+'">Open</button></div>').join(''):'<p class="note">No checks yet. Tap Run a material check, or Count on a print.</p>');
+    const names=jNames(j);const pulled={};S.log.filter(l=>l.act==='use'&&l.job&&names.includes(l.job.toLowerCase())).forEach(l=>{const u=pulled[l.itemId]||(pulled[l.itemId]={q:0,name:l.item,it:byId(l.itemId)});u.q+=+l.qty||0});
+    const pv=Object.values(pulled).sort((a,b)=>b.q*(b.it?.cost||0)-a.q*(a.it?.cost||0));const ptot=pv.reduce((a,u)=>a+u.q*(u.it?.cost||0),0);
+    h+='<h2 class="sect">Pulled from stock for this job</h2>'+(pv.length?'<table class="tbl"><tr><th>Material</th><th class="r">Qty</th><th class="r">Cost</th></tr>'+pv.map(u=>'<tr><td>'+esc(u.name)+'</td><td class="r">'+fmtQ(u.q)+' '+esc(u.it?.unit||'')+'</td><td class="r">'+(u.it?.cost?money(u.q*u.it.cost):'')+'</td></tr>').join('')+'<tr><td><b>Total</b></td><td></td><td class="r"><b>'+money(ptot)+'</b></td></tr></table>':'<p class="note">Nothing yet. When someone uses material from stock, they pick this job in the Job box.</p>');
+    h+='<h2 class="sect">History</h2><div class="hist">'+(j.history||[]).map(e=>'<div><span>'+esc(e.what)+(e.by?' · '+esc(e.by):'')+'</span><span>'+fmtD(e.at)+'</span></div>').join('')+'</div>'
+      +'<div class="btns" style="margin-top:16px"><button class="btn alt" data-jdel="'+esc(j.id)+'">Delete job</button></div>';
+  }
+  openSheet(h);
+}
+function jobSaveForm(id){const g=k=>(($('jf-'+k)||{}).value||'').trim();const name=g('name');if(!name){toast('Give the job a name');return}
+  if((S.jobs||[]).some(j=>j.id!==id&&j.name.toLowerCase()===name.toLowerCase())){toast('There is already a job called '+name);return}
+  const old=id?jobById(id):null;const j=old?{...old,history:[...(old.history||[])]}:newJob(name,g('status'));
+  Object.assign(j,{name,status:g('status'),customer:g('customer'),contact:g('contact'),address:g('address'),due:g('due'),start:g('start'),amount:parseFloat(g('amount'))||0,notes:$('jf-notes').value.trim()});
+  if(old&&old.name!==name)j.aka=[...new Set([...(old.aka||[]),old.name])];
+  if(old&&old.status!==j.status)j.history.unshift({at:Date.now(),by:meName(),what:old.status+' → '+j.status+(g('snote')?': '+g('snote'):'')});
+  if(saveJob(j)){toast(old?'Saved':'Job created');jobSheet(j.id)}}
+/* Prints: Supabase Storage (private "prints" bucket) when shared, this device's IndexedDB otherwise */
+const safeName=s=>String(s).replace(/[^\w.\-]+/g,'_').slice(-80);
+function idb(op,k,v){return new Promise((res,rej)=>{const r=indexedDB.open('se-prints',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onerror=()=>rej(r.error);
+  r.onsuccess=()=>{const st=r.result.transaction('f',op==='get'?'readonly':'readwrite').objectStore('f');const q=op==='get'?st.get(k):op==='put'?st.put(v,k):st.delete(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}})}
+const cloudPrints=()=>typeof SBDB!=='undefined'&&shared===SBDB;
+async function printStore(jid,pid,f){if(cloudPrints()){const path=jid+'/'+pid+'-'+safeName(f.name);const {error}=await sb.storage.from('prints').upload(path,f,{contentType:f.type||'application/octet-stream'});if(error)throw new Error(/bucket|not found/i.test(error.message)?'print storage is not set up yet (run supabase/jobs.sql)':error.message);return path}
+  await idb('put',pid,f);return 'local:'+pid}
+async function printBlob(p){if(p.path.startsWith('local:')){const b=await idb('get',p.path.slice(6));if(!b)throw new Error('this print was saved on another device');return b}
+  const {data,error}=await sb.storage.from('prints').download(p.path);if(error)throw error;return data}
+const findPrint=key=>{const [jid,pid]=key.split('|');const j=jobById(jid);return {j,p:(j?.prints||[]).find(x=>x.id===pid)}};
+async function uploadPrints(jid,files){const rev=$('jp-rev').value.trim()||'Rev 0',date=$('jp-date').value,note=$('jp-note').value.trim(),msg=$('jp-msg');const added=[];
+  if(shared&&jobsMissing){toast('Run supabase/jobs.sql in Supabase first');return}
+  for(const f of files){msg.textContent='Uploading '+f.name+'…';const pid=uid('p');
+    try{const path=await printStore(jid,pid,f);added.push({id:pid,name:f.name,type:f.type||'',size:f.size,rev,date,note,path,by:meName(),at:Date.now()})}
+    catch(e){msg.textContent='Could not upload '+f.name+': '+(e?.message||'error');toast('Upload failed: '+(e?.message||'error'))}}
+  if(!added.length)return;const k=jobById(jid);
+  saveJob({...k,prints:[...added,...(k.prints||[])],history:[{at:Date.now(),by:meName(),what:'Prints '+rev+' uploaded: '+added.map(p=>p.name).join(', ')+(note?' ('+note+')':'')},...(k.history||[])]});
+  jobSheet(jid);toast(added.length+' print'+(added.length>1?'s':'')+' filed as '+rev)}
+async function printOpen(key){const {p}=findPrint(key);if(!p)return;const w=window.open('','_blank');
+  try{let url;if(p.path.startsWith('local:'))url=URL.createObjectURL(await printBlob(p));else{const {data,error}=await sb.storage.from('prints').createSignedUrl(p.path,3600);if(error)throw error;url=data.signedUrl}
+    if(w)w.location.href=url;else location.href=url}
+  catch(e){if(w)w.close();toast('Could not open the print: '+(e?.message||'error'))}}
+async function printCount(key){const {j,p}=findPrint(key);if(!p)return;closeSheet();pickJob(j.id);location.hash='job';
+  if($('jm-plan').hidden)document.querySelector('[data-jmode="plan"]').click();
+  toast('Loading '+p.name+'…');
+  try{const b=await printBlob(p);await addPlanFiles([new File([b],p.name,{type:p.type||b.type||''})]);setTimeout(()=>$('chk').scrollIntoView({behavior:'smooth'}),200)}
+  catch(e){toast('Could not load the print: '+(e?.message||'error'))}}
+/* Saved checks */
+function snapCheck(L){const lines=L.R.map(r=>({text:r.text,qty:r.qty,id:r.it?r.it.id:null,name:lineName(r),unit:r.it?r.it.unit:'',st:r.st,have:r.have??0,cost:r.it?(+r.it.cost||0):0,note:r.note||'',sub:r.sub||null}));
+  return JSON.parse(JSON.stringify({id:L.checkId,at:+L.when,by:L.who,source:L.source,lines,counts:L.source==='blueprint'?L.counts:null,code:L.code||[],qa:L.qa||[],risk:L.risk||null,short:lines.filter(l=>l.st==='short').length,none:lines.filter(l=>l.st==='none').length,cost:lines.reduce((a,l)=>a+l.qty*l.cost,0)}))}
+function saveCheck(L){const j=jobById(L.jobId);if(!j)return;const c=snapCheck(L);const had=(j.checks||[]).some(x=>x.id===c.id);
+  saveJob({...j,checks:had?j.checks.map(x=>x.id===c.id?c:x):[c,...(j.checks||[])],history:had?j.history:[{at:Date.now(),by:meName(),what:'Material check ('+(c.source==='blueprint'?'from prints':'list')+'): '+c.lines.length+' lines, '+c.short+' short, '+c.none+' not stocked'},...(j.history||[])]})}
+function openCheck(key){const [jid,cid]=key.split('|');const j=jobById(jid),c=(j?.checks||[]).find(x=>x.id===cid);if(!c)return;closeSheet();pickJob(jid);location.hash='job';
+  const R=(c.lines||[]).map(l=>{const n=evalLine({text:l.text,qty:l.qty,id:l.id&&byId(l.id)?l.id:null,note:l.note});if(l.sub)n.sub=l.sub;return n});
+  lastRes={job:j.name,R,when:new Date(c.at),who:c.by,source:c.source,eng:'Saved check from '+new Date(c.at).toLocaleString()+'. Stock levels shown are as of now.',counts:c.counts||{},risk:c.risk,qa:c.qa||[],code:c.code||[],jobId:jid,checkId:cid};
+  lastRes.sig=JSON.stringify([R.map(r=>r.sub?r.sub.at:0),lastRes.qa.length,!!lastRes.risk]);
+  $('jobeng').textContent=lastRes.eng;renderJob();setTimeout(()=>$('jobout').scrollIntoView({behavior:'smooth'}),200)}
+function saveToJobSheet(){const L=(S.jobs||[]).filter(jActive).sort((a,b)=>a.name.localeCompare(b.name));const ex=L.find(j=>j.name.toLowerCase()===String(lastRes.job).toLowerCase());
+  openSheet('<h2 style="font-size:26px;margin:6px 0 8px">Save this check to a job</h2><div class="form"><label class="w">Job<select id="stj"><option value="">New job…</option>'+L.map(j=>'<option value="'+esc(j.id)+'"'+(ex&&ex.id===j.id?' selected':'')+'>'+esc(j.name)+' · '+esc(j.status)+'</option>').join('')+'</select></label><label class="w" id="stjnl"'+(ex?' hidden':'')+'>New job name<input id="stjn" value="'+esc(lastRes.job==='Job'?'':lastRes.job)+'"></label><label class="w" id="stjsl"'+(ex?' hidden':'')+'>Status<select id="stjs">'+JST.map(s=>'<option>'+s+'</option>').join('')+'</select></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" id="stjgo">Save</button></div>');
+  $('stj').onchange=e=>{$('stjnl').hidden=$('stjsl').hidden=!!e.target.value};
+  $('stjgo').onclick=()=>{let id=$('stj').value;if(!id){const name=$('stjn').value.trim();if(!name){toast('Name the job');return}const dup=(S.jobs||[]).find(j=>j.name.toLowerCase()===name.toLowerCase());if(dup)id=dup.id;else{const j=newJob(name,$('stjs').value);if(!saveJob(j))return;id=j.id}}
+    lastRes.jobId=id;lastRes.checkId=uid('c');lastRes.job=jobById(id).name;lastRes.sig='';pickJob(id);closeSheet();renderJob();toast('Saved to '+lastRes.job)}}
+$('jobpick').onchange=e=>pickJob(e.target.value);
+$('jobnew').onclick=()=>jobSheet(null);
+$('jobsearch').oninput=e=>{F.jq=e.target.value;renderJobs()};
+$('trends').addEventListener('toggle',()=>{if($('trends').open)renderTrends()});
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='jp-file'&&t.files.length){uploadPrints(t.dataset.jid,[...t.files]);t.value=''}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.jopen)jobSheet(e.target.dataset.jopen)});
+document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[data-jst],[data-jsave],[data-jcheck],[data-popen],[data-pcheck],[data-copen],[data-jdel]');if(!t)return;const d=t.dataset;
+  if(d.jopen)return jobSheet(d.jopen);
+  if(d.jst){F.jst=d.jst;renderJobs();return}
+  if('jsave' in d)return jobSaveForm(d.jsave);
+  if(d.jcheck){closeSheet();pickJob(d.jcheck);location.hash='job';setTimeout(()=>$('chk').scrollIntoView({behavior:'smooth'}),200);return}
+  if(d.popen)return printOpen(d.popen);
+  if(d.pcheck)return printCount(d.pcheck);
+  if(d.copen)return openCheck(d.copen);
+  if(d.jdel){if(t.textContent!=='Tap again to delete'){t.textContent='Tap again to delete';return}const j=jobById(d.jdel);
+    (j.prints||[]).forEach(p=>{if(p.path.startsWith('local:'))idb('del',p.path.slice(6)).catch(()=>{});else if(sb)sb.storage.from('prints').remove([p.path]).catch(()=>{})});
+    del('jobs',d.jdel);if(curJob===d.jdel)pickJob('');closeSheet();renderJobs();toast('Job deleted')}
+});
+
 /* ---------- Routing and events ---------- */
 const VIEWS=['stock','tools','scan','reorder','job','setup'];
 function deep(){const h=location.hash.slice(1);return h.startsWith('item-')?byId(h.slice(5)):null}
 function view(){const h=location.hash.slice(1);if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
 function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===v));
-  if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();badges();
+  if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();if(v==='job')renderJobs();badges();renderJobList();
   $('mode').textContent='Inventory · '+(shared?'shared, live':standalone&&sb?'signing in…':'saved on this device')}
 addEventListener('hashchange',()=>{render();scrollTo(0,0);openDeep()});
 function openDeep(){const x=deep();if(x)detail(x.id)}

@@ -14,7 +14,7 @@ $$;
 do $$
 declare t text;
 begin
-  foreach t in array array['items','people','log','meta'] loop
+  foreach t in array array['items','people','log','meta','jobs'] loop
     execute format('create table if not exists public.%I (id text primary key, data jsonb not null, updated_at timestamptz not null default now())', t);
     execute format('alter table public.%I enable row level security', t);
     execute format('drop policy if exists staff_all on public.%I', t);
@@ -32,3 +32,5 @@ create policy staff_read on public.staff for select to authenticated using (publ
 
 -- Add each employee who should have access (repeat for all ~10):
 -- insert into public.staff (email, name) values ('someone@example.com', 'Jack');
+
+-- Saved jobs also need the prints storage bucket: run supabase/jobs.sql as well.
