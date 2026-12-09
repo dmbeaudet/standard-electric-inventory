@@ -1189,8 +1189,14 @@ async function keepExport(L,kind,blob,name){if(!L.jobId||!L.checkId||!jobById(L.
     else{await idb('put','x-'+L.checkId+'-'+kind,blob);path='local:x-'+L.checkId+'-'+kind}
     L.exports={...(L.exports||{}),[kind]:{path,name,size:blob.size,at:Date.now(),by:meName(),sig:sigOf(L)}};saveCheck(L);L.sig=sigOf(L);renderJob()}
   catch(e){toast('Made the '+XK[kind].label+' but could not save it to the job: '+(e?.message||'error'))}}
-async function openStored(x,ext){const w=window.open('','_blank');
-  try{let url;if(x.path.startsWith('local:')){const b=await idb('get',x.path.slice(6));if(!b)throw new Error('it was saved on another device');url=URL.createObjectURL(b)}else{const {data,error}=await sb.storage.from('prints').createSignedUrl(x.path,3600,ext==='xlsx'?{download:x.name}:undefined);if(error)throw error;url=data.signedUrl}
+async function storedBlob(x){if(x.path.startsWith('local:')){const b=await idb('get',x.path.slice(6));if(!b)throw new Error('it was saved on another device');return b}
+  const {data,error}=await sb.storage.from('prints').download(x.path);if(error)throw error;if(!data||!data.size)throw new Error('the saved file is empty');return data}
+async function openStored(x,ext){
+  // Excel: hand the file itself to the share sheet / download, the same way as when it was made (a new tab shows a blank page on iPhone)
+  if(ext==='xlsx'){const msg=$('exportmsg')||{textContent:''};toast('Getting '+x.name+'…');
+    try{const b=await storedBlob(x);await deliver(new Blob([b],{type:XK.xlsx.type}),x.name,null,msg)}catch(e){toast('Could not open it: '+(e?.message||'error'))}return}
+  const w=window.open('','_blank');
+  try{let url;if(x.path.startsWith('local:'))url=URL.createObjectURL(await storedBlob(x));else{const {data,error}=await sb.storage.from('prints').createSignedUrl(x.path,3600);if(error)throw error;url=data.signedUrl}
     if(w)w.location.href=url;else location.href=url}
   catch(e){if(w)w.close();toast('Could not open it: '+(e?.message||'error'))}}
 const fname=(L,ext)=>(L.job.replace(/[^A-Za-z0-9 _-]+/g,'').trim().replace(/\s+/g,'-')||'job')+'-'+L.when.toISOString().slice(0,10)+'.'+ext;
