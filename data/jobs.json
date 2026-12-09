@@ -7,9 +7,657 @@
    "due": "2026-12-15",
    "name": "1933 Main Poland Rd",
    "notes": "Test Job for saved jobs functionality",
+   "picks": {
+    "cmxfocg6bed9g": {
+     "m1021": {
+      "at": 1796800586634,
+      "by": "David Beaudet",
+      "need": 146,
+      "took": 27,
+      "closed": false
+     },
+     "m1022": {
+      "at": 1796800596148,
+      "by": "David Beaudet",
+      "need": 4,
+      "took": 1,
+      "closed": false
+     },
+     "m1028": {
+      "at": 1796800564418,
+      "by": "David Beaudet",
+      "need": 146,
+      "took": 14,
+      "closed": true
+     }
+    }
+   },
    "start": "2026-12-09",
    "amount": 0,
    "checks": [
+    {
+     "at": 1796834141805,
+     "by": "David Beaudet",
+     "id": "cmxgcnl2lxigw",
+     "qa": [
+      {
+       "a": "The catalog doesn't track stock locations. It only gives one on-hand count per item, so I can't tell you which shelf, truck or yard they're in. The only location-specific entry is the EMT connector marked 'truck stock'. Receptacles on hand:\n- m1023: 15A duplex TR, Leviton T5320-W, qty 160\n- m1024: 20A duplex TR, Leviton T5820-W, qty 45\n- m1025: 20A GFCI, Leviton GFNT2-W, qty 24. Line 0 needs 138, so we're 114 short.\n- m1055: NEMA 14-50, Leviton 279, qty 3. Line 5 needs all 3, which leaves 0.\n\nThings to watch:\n1. The 20A duplexes can't stand in for the GFCIs unless they're fed from the load side of a GFCI device or a GFCI breaker. We'd need to confirm that layout before swapping any.\n2. The GFNT2-W is not weather-resistant. Exterior and wet locations need WR GFCI with in-use covers (406.9(B)).\n3. The code findings are for Lone Peak Vet in Big Sky, not 1933 Main Poland Rd. That set calls for 6-30R and 6-50R receptacles, not 14-50. Confirm we have the right drawings before ordering.\n\nNo substitutions made.",
+       "q": "What stock locations have receptacles",
+       "ts": 1796835867622,
+       "subs": 0
+      },
+      {
+       "a": "A few options. These are suggestions only, and I've made no substitutions.\n\n1. GFCI count (line 0, 114 short): This is the biggest one. Where the drawing only needs GFCI protection, not a GFCI device at every outlet, use one GFNT2-W at the first outlet of each circuit. Then feed downstream 20A TR duplexes (m1024, 45 on hand) from its LOAD side.\n- Label the downstream outlets 'GFCI Protected' (406.4(D)).\n- Keep each reset readily accessible (210.8). The 78 in and 80 in AFF cage and dog-run outlets on the code-check sheet probably don't qualify as readily accessible.\n- Exterior and wet locations still need WR GFCI with extra-duty in-use covers. Neither GFNT2-W nor T5820-W is WR.\n- GFCI breakers would also work, but we don't stock any. Our Homeline AFCI (m1032, 6 on hand) is not GFCI, so it doesn't count. If a circuit needs both AFCI and GFCI, use a dual-function breaker or an AFCI breaker plus a GFCI device. Any breaker must match the panel brand (QO vs Homeline).\n- Even with this approach, 45 duplexes won't cover everything, so plan to order some.\n\n2. 15A duplexes on 20A circuits (m1023, 160 on hand): Allowed on multi-outlet circuits (210.21(B)(3)). Only use them if the drawing doesn't specify 20A devices, and get the engineer's OK.\n\n3. Boxes (line 1, 25 short): Use a 4 in square box with a 1-gang mud ring (m1018, 72 left after line 8; m1019, 60 on hand). This also gives more box fill for bulky GFCIs. Old-work boxes aren't a good fit for new work.\n\n4. 12/2 NM (line 2, 8 short): 12/2 MC (m1007) has only 3 rolls, so it won't close the gap. It also needs different fittings and connectors, and the engineer has to approve the change. 14/2 is not acceptable on 20A circuits. Confirm NM is even permitted for this occupancy type (334.10).\n\n5. Splices: Wago 221 lever nuts (m1036, 4 boxes) can supplement the yellow wire nuts if needed.\n\nReminder: the code-check sheet is for Lone Peak Vet, not 1933 Main Poland Rd. Its 6-30R and 6-50R don't match the 14-50 on line 5. Confirm the drawing set before acting on any of this. Bath fans (line 3) aren't stocked and need to be ordered.",
+       "q": "Are there any opportunities to combine parts and still meet the intent of the drawing",
+       "ts": 1796836096298,
+       "subs": 0
+      }
+     ],
+     "code": [
+      {
+       "fix": "Provide 2-pole GFCI breakers or confirm the locations are outside 210.8(B) areas, such as more than 6 ft from sinks.",
+       "nec": "210.8(B)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Utility (CP2-2,4 / CP2-6,8); X-Ray / Pack-Prep autoclave (CP1-35,37)",
+       "finding": "240V NEMA 6-30R and 6-50R receptacles are in work areas with sinks. 2023 NEC GFCI covers single-phase receptacles up to 250V/50A in listed non-dwelling locations. The plan does not show GFCI on these.",
+       "severity": "likely issue"
+      },
+      {
+       "fix": "Specify WR GFCI receptacles with in-use covers if the area is a wet location.",
+       "nec": "406.9(B), 210.8(B)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Treatment, Dogs run",
+       "finding": "Cage bank receptacles (78 in AFF) and dog run receptacles (80 in AFF) are in areas likely hosed down. No wet-location or weather-resistant device or cover is called out.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Confirm whether the AHJ applies the clinic waiting-room TR requirement to a veterinary clinic. Specify TR devices if required.",
+       "nec": "406.12",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Dog Waiting, Cat Waiting, Halls, Reception",
+       "finding": "Receptacles in waiting rooms and corridors of a clinic-type occupancy are not called out as tamper-resistant.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Dimension 3 ft depth, 30 in width and 6.5 ft headroom in front of each panel. Keep the dedicated equipment space clear.",
+       "nec": "110.26(A)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Service / Panel room (north)",
+       "finding": "Panels CP1, CP2 and HP sit in a tight service/mechanical room. Clearance is covered only by a general note.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Coordinate equipment requirements and show the disconnect and circuit sizing.",
+       "nec": "660.5, 660.6",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "X-Ray (124)",
+       "finding": "An X-ray room is shown. No X-ray equipment supply or disconnecting means is indicated.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Confirm the thermostats have a marked OFF position and disconnect all ungrounded conductors. Otherwise add a disconnect.",
+       "nec": "424.19, 424.20",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "EH-1, EH-2, EH-5, EH-6",
+       "finding": "Note 2 relies on line-voltage thermostats as the disconnect for EH heaters.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Revise the note and show data outlet locations.",
+       "nec": "N/A (scope clarity)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "General Notes / Note 6",
+       "finding": "Note 6 requires data ports for each 'dwelling unit'. That wording does not fit this commercial clinic, and no data outlets are shown on the sheet.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Use listed recessed boxes or flush installation. Coordinate cutouts with the millwork shop drawings.",
+       "nec": "406.5, 314.20",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Reception, Treatment shelving",
+       "finding": "Long whips and recessed receptacles are shown in millwork and shelving.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Size per the nameplate and check that the receptacle rating matches the breaker.",
+       "nec": "210.21(B), 422.10",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "X-Ray / Pack-Prep",
+       "finding": "The autoclave was changed to a dedicated circuit (6-50R, CP1-35,37). Breaker and conductor sizing is not verifiable without the panel schedule.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Specify listed extra-duty in-use covers with WR GFCI devices.",
+       "nec": "406.9(B)(1)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Exterior (6 locations)",
+       "finding": "Several exterior WP receptacles are shown on HP-12. No in-use or extra-duty covers are specified.",
+       "severity": "verify"
+      }
+     ],
+     "cost": 4984.599999999999,
+     "none": 1,
+     "risk": {
+      "by": "Claude",
+      "risks": [
+       {
+        "risk": "Major shortages with nothing on order: GFCI receptacles need 138 and have 24; 1-gang boxes need 138 and have 113; 12/2 NM-B needs 13 rolls and has 5. Wire was estimated by rule of thumb at about 3036 ft.",
+        "severity": "high",
+        "mitigation": "Confirm whether all 138 devices really need to be GFCI, or whether some can be standard receptacles protected downstream. Recheck the wire run lengths. Then order the shortfall now, allowing for supplier lead times."
+       },
+       {
+        "risk": "240V receptacle mismatch. Stock is NEMA 14-50, but the plan shows 6-30R and 6-50R. The 10/3 NM-B may not suit a 50A circuit. The autoclave circuit (CP1-35,37) cannot be verified, and GFCI is likely required on these circuits under 210.8(B).",
+        "severity": "high",
+        "mitigation": "Get nameplate ratings for each appliance and the panel schedule. Order the correct 6-30R/6-50R devices, conductors and 2-pole GFCI breakers. Confirm breaker lead times."
+       },
+       {
+        "risk": "Hose-down areas (cage banks and dog runs) and exterior WP receptacles on HP-12 have no wet-location, weather-resistant or in-use covers specified. Only 6 in-use covers are in the takeoff.",
+        "severity": "medium",
+        "mitigation": "Issue an RFI to the engineer on device and cover requirements for these areas. Recount the WR GFCI receptacles and in-use/extra-duty covers needed, then adjust the order."
+       },
+       {
+        "risk": "Scope gaps that could become change orders: no X-ray equipment supply or disconnect is shown, Note 6 calls for data ports per 'dwelling unit' with none shown, and Note 2 relies on line-voltage thermostats as the EH heater disconnect.",
+        "severity": "medium",
+        "mitigation": "Submit RFIs on all three items. Exclude or price them separately until the owner and engineer clarify."
+       },
+       {
+        "risk": "5 bath exhaust fans are needed, but they are not stocked and no model is specified.",
+        "severity": "medium",
+        "mitigation": "Confirm whether the fans are owner-supplied or contractor-supplied, get the model and electrical requirements, and check lead time."
+       },
+       {
+        "risk": "Code items to confirm with the local AHJ: whether NM-B is permitted for this commercial building's construction type, tamper-resistant receptacles in waiting rooms and corridors, working clearance at panels CP1, CP2 and HP, and AFCI/GFCI scope under the 2023 NEC as adopted in Montana.",
+        "severity": "medium",
+        "mitigation": "Review these items with the AHJ before rough-in. Field-verify the mechanical room layout against 110.26 clearances."
+       }
+      ],
+      "overall": "high",
+      "summary": "Three core materials are short with nothing on order: GFCI receptacles (114 short), 1-gang boxes (25 short) and 12/2 NM-B (8 rolls short). The stocked 240V receptacles appear to be the wrong type for the plan, and the code review flags likely GFCI, wet-location and scope gaps. Quantities came from rule-of-thumb lengths, so verify them before ordering."
+     },
+     "input": "",
+     "lines": [
+      {
+       "id": "m1025",
+       "st": "short",
+       "qty": 138,
+       "sub": null,
+       "cost": 18,
+       "have": 24,
+       "name": "20A GFCI receptacle, white",
+       "note": "",
+       "text": "GFCI receptacle",
+       "unit": "ea"
+      },
+      {
+       "id": "m1021",
+       "st": "short",
+       "qty": 138,
+       "sub": null,
+       "cost": 0.65,
+       "have": 113,
+       "name": "1-gang new-work nail-on box",
+       "note": "one per device",
+       "text": "1-gang new-work box",
+       "unit": "ea"
+      },
+      {
+       "id": "m1004",
+       "st": "short",
+       "qty": 13,
+       "sub": null,
+       "cost": 145,
+       "have": 5,
+       "name": "12/2 NM-B Romex, 250 ft",
+       "note": "about 3036 ft",
+       "text": "12/2 NM-B, 250 ft",
+       "unit": "roll"
+      },
+      {
+       "id": null,
+       "st": "none",
+       "qty": 5,
+       "sub": null,
+       "cost": 0,
+       "have": 0,
+       "name": "Bath exhaust fan",
+       "note": "",
+       "text": "Bath exhaust fan",
+       "unit": ""
+      },
+      {
+       "id": "m1054",
+       "st": "tight",
+       "qty": 6,
+       "sub": null,
+       "cost": 9,
+       "have": 14,
+       "name": "In-use weatherproof cover, 1-gang",
+       "note": "",
+       "text": "In-use weatherproof cover",
+       "unit": "ea"
+      },
+      {
+       "id": "m1055",
+       "st": "tight",
+       "qty": 3,
+       "sub": null,
+       "cost": 16,
+       "have": 3,
+       "name": "NEMA 14-50 receptacle",
+       "note": "check each appliance rating",
+       "text": "240V receptacle",
+       "unit": "ea"
+      },
+      {
+       "id": "m1028",
+       "st": "tight",
+       "qty": 138,
+       "sub": null,
+       "cost": 0.4,
+       "have": 186,
+       "name": "1-gang Decora wall plate, white",
+       "note": "",
+       "text": "1-gang Decora plate",
+       "unit": "ea"
+      },
+      {
+       "id": "m1006",
+       "st": "tight",
+       "qty": 1,
+       "sub": null,
+       "cost": 210,
+       "have": 1,
+       "name": "10/3 NM-B Romex, 125 ft",
+       "note": "about 40 ft per 240V outlet; size to the appliance",
+       "text": "10/3 NM-B, 125 ft",
+       "unit": "roll"
+      },
+      {
+       "id": "m1018",
+       "st": "ok",
+       "qty": 3,
+       "sub": null,
+       "cost": 2.9,
+       "have": 75,
+       "name": "4 in square box, 1-1/2 in deep",
+       "note": "",
+       "text": "4 in square box",
+       "unit": "ea"
+      },
+      {
+       "id": "m1005",
+       "st": "ok",
+       "qty": 1,
+       "sub": null,
+       "cost": 105,
+       "have": 6,
+       "name": "14/2 NM-B Romex, 250 ft",
+       "note": "about 110 ft",
+       "text": "14/2 NM-B, 250 ft",
+       "unit": "roll"
+      },
+      {
+       "id": "m1034",
+       "st": "ok",
+       "qty": 5,
+       "sub": null,
+       "cost": 9,
+       "have": 14,
+       "name": "Yellow wire nut, box of 100",
+       "note": "",
+       "text": "Yellow wire nuts, box of 100",
+       "unit": "box"
+      }
+     ],
+     "short": 3,
+     "assume": {
+      "lt": "20",
+      "sw": "15",
+      "rec": "20",
+      "nuts": "3",
+      "recw": "12",
+      "waste": "10"
+     },
+     "counts": {
+      "wp": 6,
+      "b15": 0,
+      "b20": 0,
+      "b30": 0,
+      "b50": 0,
+      "dim": 0,
+      "exh": 5,
+      "fan": 0,
+      "fix": 0,
+      "sw1": 0,
+      "sw3": 0,
+      "sw4": 0,
+      "b15a": 0,
+      "b20a": 0,
+      "can4": 0,
+      "can6": 0,
+      "data": 0,
+      "gfci": 132,
+      "r240": 3,
+      "rec15": 0,
+      "rec20": 0,
+      "smoke": 0
+     },
+     "source": "blueprint",
+     "exports": {
+      "pdf": {
+       "at": 1796836167636,
+       "by": "David Beaudet",
+       "sig": "[[0,0,0,0,0,0,0,0,0,0,0],2,true]",
+       "name": "1933-Main-Poland-Rd-2026-12-09.pdf",
+       "path": "jmxfo93gs291r/exports/cmxgcnl2lxigw-pdf.pdf",
+       "size": 60664
+      },
+      "xlsx": {
+       "at": 1796836913945,
+       "by": "David Beaudet",
+       "sig": "[[0,0,0,0,0,0,0,0,0,0,0],2,true]",
+       "name": "1933-Main-Poland-Rd-2026-12-09.xlsx",
+       "path": "jmxfo93gs291r/exports/cmxgcnl2lxigw-xlsx.xlsx",
+       "size": 54030
+      }
+     },
+     "takeoffId": "tmxgcmz658ei3"
+    },
+    {
+     "at": 1796824857654,
+     "by": "David Beaudet",
+     "id": "cmxg74ldiynoe",
+     "qa": [],
+     "code": [
+      {
+       "fix": "Confirm location relative to sinks and wet areas. Specify GFCI protection, up to 50A, where required.",
+       "nec": "210.8(B)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Utility/Laundry, Pack/Prep, X-Ray",
+       "finding": "The two NEMA 6-30R receptacles (CP2-2,4 and CP2-6,8) and the NEMA 6-50R autoclave receptacle (CP1-35,37) are not marked GFCI. They appear to be in wet or sink areas.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Add a TR note for waiting and corridor receptacles.",
+       "nec": "406.12",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Dog Waiting, Cat Waiting, Reception, Halls",
+       "finding": "Waiting rooms and corridors in a clinic-type occupancy need tamper-resistant receptacles. The sheet has no TR callout.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Specify extra-duty in-use covers and weather-resistant receptacles.",
+       "nec": "406.9(B)(1)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Exterior (6 locations, HP-12)",
+       "finding": "Exterior WP GFI receptacles have no extra-duty in-use cover callout.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Specify WR receptacles with in-use covers in wash-down areas.",
+       "nec": "406.9(B), 210.8(B)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Dogs runs, Grooming, Treatment",
+       "finding": "Receptacles in kennel and dog-run wash-down areas are mounted at 80 in. AFF with no wet-location rating noted.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Verify circuit loading against the lab, dental and grooming equipment loads.",
+       "nec": "220.14(I), 210.23",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Panels CP1/CP2",
+       "finding": "Several general circuits serve many receptacles across multiple rooms. Examples: CP1-44 about 6, CP2-26 about 6, CP1-36 about 6, CP2-16 about 5.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Dimension the working space, including depth, width and headroom, on the plan.",
+       "nec": "110.26(A)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "MEP Room 112",
+       "finding": "Panels CP1, CP2 and HP sit in a small MEP room with the service equipment and data. General Note 1 states clearance, but the room layout is not dimensioned.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Add a 125V GFCI receptacle within 25 ft of HVAC equipment.",
+       "nec": "210.63",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Mechanical/Roof",
+       "finding": "No service receptacle is shown near the HVAC equipment. The HP equipment location is not shown on this sheet.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Confirm the thermostats have a marked off position or that a lockable disconnect is provided.",
+       "nec": "424.19, 424.20",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT; Williams Engineering; CD Set 09.13.24, Rev 1 Plan Review 24.09.09)",
+       "where": "Isolation, MEP, Stair",
+       "finding": "Electric heaters EH-2, EH-5 and EH-6 rely on line-voltage thermostats or integral means for disconnect.",
+       "severity": "verify"
+      }
+     ],
+     "cost": 5036.599999999999,
+     "none": 3,
+     "risk": null,
+     "lines": [
+      {
+       "id": "m1025",
+       "st": "short",
+       "qty": 128,
+       "sub": null,
+       "cost": 18,
+       "have": 24,
+       "name": "20A GFCI receptacle, white",
+       "note": "",
+       "text": "GFCI receptacle",
+       "unit": "ea"
+      },
+      {
+       "id": "m1021",
+       "st": "short",
+       "qty": 128,
+       "sub": null,
+       "cost": 0.65,
+       "have": 113,
+       "name": "1-gang new-work nail-on box",
+       "note": "one per device",
+       "text": "1-gang new-work box",
+       "unit": "ea"
+      },
+      {
+       "id": "m1004",
+       "st": "short",
+       "qty": 12,
+       "sub": null,
+       "cost": 145,
+       "have": 5,
+       "name": "12/2 NM-B Romex, 250 ft",
+       "note": "about 2816 ft",
+       "text": "12/2 NM-B, 250 ft",
+       "unit": "roll"
+      },
+      {
+       "id": null,
+       "st": "none",
+       "qty": 5,
+       "sub": null,
+       "cost": 0,
+       "have": 0,
+       "name": "Bath exhaust fan",
+       "note": "",
+       "text": "Bath exhaust fan",
+       "unit": ""
+      },
+      {
+       "id": null,
+       "st": "none",
+       "qty": 5,
+       "sub": null,
+       "cost": 0,
+       "have": 0,
+       "name": "Low-voltage mounting bracket",
+       "note": "",
+       "text": "Low-voltage mounting bracket",
+       "unit": ""
+      },
+      {
+       "id": null,
+       "st": "none",
+       "qty": 1,
+       "sub": null,
+       "cost": 0,
+       "have": 0,
+       "name": "14/3 NM-B, 250 ft",
+       "note": "3-way travelers and alarm interconnect, about 110 ft",
+       "text": "14/3 NM-B, 250 ft",
+       "unit": ""
+      },
+      {
+       "id": "m1054",
+       "st": "tight",
+       "qty": 6,
+       "sub": null,
+       "cost": 9,
+       "have": 14,
+       "name": "In-use weatherproof cover, 1-gang",
+       "note": "",
+       "text": "In-use weatherproof cover",
+       "unit": "ea"
+      },
+      {
+       "id": "m1055",
+       "st": "tight",
+       "qty": 3,
+       "sub": null,
+       "cost": 16,
+       "have": 3,
+       "name": "NEMA 14-50 receptacle",
+       "note": "check each appliance rating",
+       "text": "240V receptacle",
+       "unit": "ea"
+      },
+      {
+       "id": "m1028",
+       "st": "tight",
+       "qty": 128,
+       "sub": null,
+       "cost": 0.4,
+       "have": 186,
+       "name": "1-gang Decora wall plate, white",
+       "note": "",
+       "text": "1-gang Decora plate",
+       "unit": "ea"
+      },
+      {
+       "id": "m1022",
+       "st": "tight",
+       "qty": 5,
+       "sub": null,
+       "cost": 6.5,
+       "have": 11,
+       "name": "Fan-rated ceiling box, 4 in round",
+       "note": "fan-rated box assumed",
+       "text": "Ceiling box",
+       "unit": "ea"
+      },
+      {
+       "id": "m1052",
+       "st": "tight",
+       "qty": 5,
+       "sub": null,
+       "cost": 38,
+       "have": 8,
+       "name": "Hardwired smoke/CO alarm",
+       "note": "",
+       "text": "Hardwired smoke/CO alarm",
+       "unit": "ea"
+      },
+      {
+       "id": "m1051",
+       "st": "tight",
+       "qty": 1,
+       "sub": null,
+       "cost": 165,
+       "have": 2,
+       "name": "Cat6 cable, 1000 ft box",
+       "note": "about 50 ft per outlet",
+       "text": "Cat6 cable, 1000 ft box",
+       "unit": "box"
+      },
+      {
+       "id": "m1006",
+       "st": "tight",
+       "qty": 1,
+       "sub": null,
+       "cost": 210,
+       "have": 1,
+       "name": "10/3 NM-B Romex, 125 ft",
+       "note": "about 40 ft per 240V outlet; size to the appliance",
+       "text": "10/3 NM-B, 125 ft",
+       "unit": "roll"
+      },
+      {
+       "id": "m1018",
+       "st": "ok",
+       "qty": 3,
+       "sub": null,
+       "cost": 2.9,
+       "have": 75,
+       "name": "4 in square box, 1-1/2 in deep",
+       "note": "",
+       "text": "4 in square box",
+       "unit": "ea"
+      },
+      {
+       "id": "m1005",
+       "st": "ok",
+       "qty": 1,
+       "sub": null,
+       "cost": 105,
+       "have": 6,
+       "name": "14/2 NM-B Romex, 250 ft",
+       "note": "about 110 ft",
+       "text": "14/2 NM-B, 250 ft",
+       "unit": "roll"
+      },
+      {
+       "id": "m1034",
+       "st": "ok",
+       "qty": 5,
+       "sub": null,
+       "cost": 9,
+       "have": 14,
+       "name": "Yellow wire nut, box of 100",
+       "note": "",
+       "text": "Yellow wire nuts, box of 100",
+       "unit": "box"
+      }
+     ],
+     "short": 3,
+     "counts": {
+      "wp": 6,
+      "b15": 0,
+      "b20": 0,
+      "b30": 0,
+      "b50": 0,
+      "dim": 0,
+      "exh": 5,
+      "fan": 0,
+      "fix": 0,
+      "sw1": 0,
+      "sw3": 0,
+      "sw4": 0,
+      "b15a": 0,
+      "b20a": 0,
+      "can4": 0,
+      "can6": 0,
+      "data": 5,
+      "gfci": 122,
+      "r240": 3,
+      "rec15": 0,
+      "rec20": 0,
+      "smoke": 5
+     },
+     "source": "blueprint"
+    },
     {
      "at": 1796793311459,
      "by": "Dave",
@@ -387,6 +1035,41 @@
    "created": 1796793155020,
    "history": [
     {
+     "at": 1796834141807,
+     "by": "David Beaudet",
+     "what": "Material check (from prints): 11 lines, 3 short, 1 not stocked"
+    },
+    {
+     "at": 1796834113422,
+     "by": "David Beaudet",
+     "what": "Prints counted by Claude: 146 devices and breakers (Level 1 - Electrical Layout.pdf), 10 code notes"
+    },
+    {
+     "at": 1796824857656,
+     "by": "David Beaudet",
+     "what": "Material check (from prints): 16 lines, 3 short, 3 not stocked"
+    },
+    {
+     "at": 1796800596148,
+     "by": "David Beaudet",
+     "what": "Picked 1 ea Fan-rated ceiling box, 4 in round (3 still needed)"
+    },
+    {
+     "at": 1796800586634,
+     "by": "David Beaudet",
+     "what": "Picked 13 ea 1-gang new-work nail-on box (119 still needed)"
+    },
+    {
+     "at": 1796800564418,
+     "by": "David Beaudet",
+     "what": "Picked 14 ea 1-gang Decora wall plate, white (132 still needed)"
+    },
+    {
+     "at": 1796800474979,
+     "by": "David Beaudet",
+     "what": "Picked 14 ea 1-gang new-work nail-on box (132 still needed)"
+    },
+    {
      "at": 1796793311460,
      "by": "Dave",
      "what": "Material check (from prints): 15 lines, 3 short, 2 not stocked"
@@ -402,9 +1085,218 @@
      "what": "Created as Budgeting"
     }
    ],
-   "updated": 1796793804142,
-   "customer": "D. Beaudet"
+   "updated": 1796836913947,
+   "customer": "D. Beaudet",
+   "takeoffs": [
+    {
+     "at": 1796834113421,
+     "by": "David Beaudet",
+     "id": "tmxgcmz658ei3",
+     "code": [
+      {
+       "fix": "Provide 2-pole GFCI breakers or confirm the locations are outside 210.8(B) areas, such as more than 6 ft from sinks.",
+       "nec": "210.8(B)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Utility (CP2-2,4 / CP2-6,8); X-Ray / Pack-Prep autoclave (CP1-35,37)",
+       "finding": "240V NEMA 6-30R and 6-50R receptacles are in work areas with sinks. 2023 NEC GFCI covers single-phase receptacles up to 250V/50A in listed non-dwelling locations. The plan does not show GFCI on these.",
+       "severity": "likely issue"
+      },
+      {
+       "fix": "Specify WR GFCI receptacles with in-use covers if the area is a wet location.",
+       "nec": "406.9(B), 210.8(B)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Treatment, Dogs run",
+       "finding": "Cage bank receptacles (78 in AFF) and dog run receptacles (80 in AFF) are in areas likely hosed down. No wet-location or weather-resistant device or cover is called out.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Confirm whether the AHJ applies the clinic waiting-room TR requirement to a veterinary clinic. Specify TR devices if required.",
+       "nec": "406.12",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Dog Waiting, Cat Waiting, Halls, Reception",
+       "finding": "Receptacles in waiting rooms and corridors of a clinic-type occupancy are not called out as tamper-resistant.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Dimension 3 ft depth, 30 in width and 6.5 ft headroom in front of each panel. Keep the dedicated equipment space clear.",
+       "nec": "110.26(A)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Service / Panel room (north)",
+       "finding": "Panels CP1, CP2 and HP sit in a tight service/mechanical room. Clearance is covered only by a general note.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Coordinate equipment requirements and show the disconnect and circuit sizing.",
+       "nec": "660.5, 660.6",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "X-Ray (124)",
+       "finding": "An X-ray room is shown. No X-ray equipment supply or disconnecting means is indicated.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Confirm the thermostats have a marked OFF position and disconnect all ungrounded conductors. Otherwise add a disconnect.",
+       "nec": "424.19, 424.20",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "EH-1, EH-2, EH-5, EH-6",
+       "finding": "Note 2 relies on line-voltage thermostats as the disconnect for EH heaters.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Revise the note and show data outlet locations.",
+       "nec": "N/A (scope clarity)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "General Notes / Note 6",
+       "finding": "Note 6 requires data ports for each 'dwelling unit'. That wording does not fit this commercial clinic, and no data outlets are shown on the sheet.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Use listed recessed boxes or flush installation. Coordinate cutouts with the millwork shop drawings.",
+       "nec": "406.5, 314.20",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Reception, Treatment shelving",
+       "finding": "Long whips and recessed receptacles are shown in millwork and shelving.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Size per the nameplate and check that the receptacle rating matches the breaker.",
+       "nec": "210.21(B), 422.10",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "X-Ray / Pack-Prep",
+       "finding": "The autoclave was changed to a dedicated circuit (6-50R, CP1-35,37). Breaker and conductor sizing is not verifiable without the panel schedule.",
+       "severity": "verify"
+      },
+      {
+       "fix": "Specify listed extra-duty in-use covers with WR GFCI devices.",
+       "nec": "406.9(B)(1)",
+       "sheet": "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)",
+       "where": "Exterior (6 locations)",
+       "finding": "Several exterior WP receptacles are shown on HP-12. No in-use or extra-duty covers are specified.",
+       "severity": "verify"
+      }
+     ],
+     "files": [
+      "Level 1 - Electrical Layout.pdf"
+     ],
+     "notes": [
+      "Page 1: This is a commercial veterinary clinic power plan. No lighting, switches, smoke alarms or panel schedule are on this sheet, so breaker counts are 0.",
+      "Page 1: Nearly every receptacle is tagged GFI, so all are counted as gfci (20A amperage not stated). Red 'deleted' devices are excluded.",
+      "Page 1: Quadplexes are counted as one device each. Counts are approximate due to image resolution.",
+      "Page 1: Exhaust fans (EF-1, EF-3, EF-4) are shown as J-box connections and counted as exh. EH heater J-boxes are not counted.",
+      "Page 1: Dwelling-only checks (210.52, 210.11 small-appliance, AFCI 210.12, smoke/CO alarms) do not apply to this occupancy.",
+      "Page 1: Article 517 excludes veterinary facilities."
+     ],
+     "rooms": [
+      {
+       "room": "Dog Waiting / Cat Waiting",
+       "summary": "~7 gfci (CP2-28/30)"
+      },
+      {
+       "room": "Exam 108 / 110 / 112",
+       "summary": "~12 gfci incl. relocated above-counter units"
+      },
+      {
+       "room": "Comfort / Hall north",
+       "summary": "~5 gfci, EH-5/EH-6 heater connections"
+      },
+      {
+       "room": "Reception / Entry",
+       "summary": "~6 gfci incl. 2 recessed in millwork"
+      },
+      {
+       "room": "Office Manager / Offices",
+       "summary": "~6 gfci"
+      },
+      {
+       "room": "Lab",
+       "summary": "~8 gfci incl. quadplexes above counter"
+      },
+      {
+       "room": "Restrooms (103, 118)",
+       "summary": "2 gfci, 2 exh (EF-1)"
+      },
+      {
+       "room": "Grooming",
+       "summary": "~4 gfci incl. 1 added outlet"
+      },
+      {
+       "room": "Shelter / Syd's Office",
+       "summary": "~7 gfci, 1 exh (EF-3)"
+      },
+      {
+       "room": "Dental",
+       "summary": "~6 gfci incl. above-counter quadplex"
+      },
+      {
+       "room": "Team Room / Assoc Office",
+       "summary": "~10 gfci"
+      },
+      {
+       "room": "Treatment",
+       "summary": "~10 gfci incl. 4 recessed in shelving, 2 deleted"
+      },
+      {
+       "room": "Utility / Pack-Prep / X-Ray",
+       "summary": "~10 gfci, 3 r240 (two 6-30R, one 6-50R)"
+      },
+      {
+       "room": "Surgery / Dogs / Isolation",
+       "summary": "~14 gfci, 2 exh (EF-4)"
+      },
+      {
+       "room": "Exterior",
+       "summary": "6 wp (HP-12)"
+      }
+     ],
+     "assume": {
+      "lt": "20",
+      "sw": "15",
+      "rec": "20",
+      "nuts": "3",
+      "recw": "12",
+      "waste": "10"
+     },
+     "counts": {
+      "wp": 6,
+      "b15": 0,
+      "b20": 0,
+      "b30": 0,
+      "b50": 0,
+      "dim": 0,
+      "exh": 5,
+      "fan": 0,
+      "fix": 0,
+      "sw1": 0,
+      "sw3": 0,
+      "sw4": 0,
+      "b15a": 0,
+      "b20a": 0,
+      "can4": 0,
+      "can6": 0,
+      "data": 0,
+      "gfci": 132,
+      "r240": 3,
+      "rec15": 0,
+      "rec20": 0,
+      "smoke": 0
+     },
+     "edited": 1796834141803,
+     "failed": 0,
+     "sheets": [
+      {
+       "on": true,
+       "name": "Page 1"
+      }
+     ],
+     "printIds": [
+      "pmxfo9n97lr75"
+     ],
+     "confidence": "low",
+     "sheetsUsed": [
+      "E101 - Power Level 1 Plan (Lone Peak Vet, Big Sky MT, Williams Engineering, CD Set 09.13.24)"
+     ]
+    }
+   ]
   },
-  "updated_at": "2026-12-09T05:23:24.142+00:00"
+  "updated_at": "2026-12-09T17:21:53.948+00:00"
  }
 ]
