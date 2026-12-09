@@ -75,6 +75,10 @@ To let someone sign in without waiting for an email:
 3. Enter their email and a starting password, and tick **Auto Confirm User**.
 4. Give them the password. They sign in with **Sign in with password**, and can change it under **Setup → My password**.
 
+## 8. Keeping the free database awake (automatic)
+
+Supabase pauses a free project after about a week with no activity. The app has a small daily job (`api/keepalive.js`, scheduled in `vercel.json`) that Vercel runs every day around 8 AM Mountain time. It makes one tiny database request, so the project never sits idle. Nothing to set up: Vercel picks it up on deploy. You can see it under the project's **Settings > Cron Jobs** in Vercel, and run it by hand there.
+
 ## Notes
 
 - The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.
