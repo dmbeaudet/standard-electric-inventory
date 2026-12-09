@@ -252,6 +252,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 <section class="view" id="v-job">
   <h1 class="title">Check a job</h1>
   <p class="sub">Start from a material list or from the electrical plan sheets. Either way it is checked against stock: what you have, what is short, and what you don't carry.</p>
+  <div class="form" style="margin-bottom:10px"><label class="w">Job name<input id="jobname" placeholder="e.g. Hansen basement finish"></label></div>
   <div class="seg" id="jseg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-jmode="list" class="on">Material list</button><button data-jmode="plan">From a blueprint</button></div>
   <div id="jm-plan" hidden>
     <label class="scanbox" for="planfile" style="min-height:150px">
@@ -283,12 +284,15 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
     <div class="btns" style="margin-top:12px"><button class="btn blue" id="buildlist">Turn counts into materials and check stock</button></div>
   </div>
   <div class="form" id="jm-list">
-    <label class="w">Job name<input id="jobname" value="Hansen basement finish"></label>
-    <label class="w">Material list<textarea id="jobtext"></textarea></label>
+    <label class="w">Material list<textarea id="jobtext" placeholder="One item per line, for example:
+12/2 NM-B - 2 rolls
+15A TR duplex receptacle - 22
+20A AFCI breaker Homeline - 7"></textarea></label>
   </div>
   <div class="btns" style="margin-top:10px" id="jm-list2">
     <button class="btn blue" id="jobgo">Check against stock</button>
     <label class="btn alt" for="jobfile">Upload list or photo</label>
+    <button class="btn alt" id="jobsample">Try the sample list</button>
     <input type="file" id="jobfile" accept=".txt,.csv,text/plain,text/csv,image/*" hidden>
   </div>
   <p class="note" id="jobeng"></p>
@@ -638,8 +642,10 @@ function localMatch(text){
     let best=null,bs=0;for(const it of S.items){const iw=norm(it.name+' '+it.part+' '+it.mfr);let s=0;for(const w of words)if(iw.includes(w))s+=/\d/.test(w)?2:1;s=s/Math.max(3,words.length);if(s>bs){bs=s;best=it}}
     return {text:line,qty,id:bs>=.5?best.id:null,note:bs>=.5&&bs<.75?'loose match, check it':''}});
 }
+function clearJob(){$('jobout').innerHTML='';$('jobeng').textContent='';lastRes=null}
+const jobName=src=>$('jobname').value.trim()||(src==='blueprint'&&planImgs[0]?(planImgs[0].file||'').replace(/\.[a-z0-9]+$/i,''):'')||'Job';
 async function runJob(){
-  const text=$('jobtext').value;const job=$('jobname').value.trim();
+  const text=$('jobtext').value;if(!text.trim()){toast('Type or paste a material list first');return}
   $('jobout').innerHTML='<div class="card">Checking…</div>';let lines,eng;
   if(sample){try{const cat=S.items.filter(x=>x.kind==='material').map(x=>({id:x.id,name:x.name,part:x.part,unit:x.unit}));
       const r=await sample.json('You match an electrical contractor\'s job material list to their warehouse catalog.\nCatalog: '+JSON.stringify(cat)+'\nJob list:\n'+text+'\nFor each material line (skip headings), return {"text": the line, "qty": quantity in the catalog item\'s unit (convert feet to rolls or sticks using the length in the item name, round up), "id": best catalog id or null if they do not stock it, "note": short note on any conversion or doubt, else ""}. Return only JSON: {"lines":[...]}',{modelTier:'default'});
@@ -647,7 +653,7 @@ async function runJob(){
   if(!lines){lines=localMatch(text);eng=eng||'Matched by keyword. Inside Claude, Claude reads messy lists and converts feet to rolls.'}
   $('jobeng').textContent=eng;showJob(lines);
 }
-function showJob(lines){const job=$('jobname').value.trim();
+function showJob(lines,src='list'){const job=jobName(src);
   const R=lines.map(l=>{const it=l.id&&byId(l.id);const qty=Math.max(0,Number(l.qty)||0);if(!it)return {...l,qty,st:'none'};const have=tot(it);return {...l,qty,it,have,st:have>=qty?(have-qty<=it.min?'tight':'ok'):'short'}});
   const c=k=>R.filter(r=>r.st===k).length;
   const lab={ok:['In stock','grey'],tight:['In stock, low after','blue'],short:['Short','red'],none:['Not stocked','red']};
@@ -655,7 +661,7 @@ function showJob(lines){const job=$('jobname').value.trim();
   $('jobout').innerHTML='<div class="figs"><div class="fig"><b>'+R.length+'</b><span>lines</span></div><div class="fig"><b>'+(c('ok')+c('tight'))+'</b><span>covered</span></div><div class="fig red"><b>'+c('short')+'</b><span>short</span></div><div class="fig red"><b>'+c('none')+'</b><span>not stocked</span></div></div>'
     +'<div class="btns" style="margin-bottom:8px">'+(c('short')?'<button class="btn blue" id="addshort">Add shortages to reorder list</button>':'')+'<button class="btn alt" id="jobpdf">Job summary PDF</button><button class="btn alt" id="jobxlsx">Excel for quoting</button></div><p class="note" id="exportmsg"></p>'
     +R.map(r=>'<div class="jr"><div><div class="nm">'+(r.it?'<button style="border:0;background:none;padding:0;font:inherit;text-align:left;text-decoration:underline" data-open="'+esc(r.it.id)+'">'+esc(r.it.name)+'</button>':esc(r.text))+'</div><div class="mt">'+(r.it?esc(r.it.loc)+' · from "'+esc(r.text)+'"':'Not in inventory')+(r.note?' · '+esc(r.note):'')+'</div></div><div class="nums"><span class="tag '+lab[r.st][1]+'">'+lab[r.st][0]+'</span><div class="note">need '+fmtQ(r.qty)+(r.it?' · have '+fmtQ(r.have)+' '+esc(r.it.unit)+(tq(r.it)?' ('+fmtQ(r.it.qty)+' in warehouse)':''):'')+'</div></div></div>').join('');
-  lastRes={job:job||'Job',R,when:new Date(),who:pname($('who').value),source:/from blueprint/.test($('jobtext').value)?'blueprint':'list',eng:$('jobeng').textContent,counts:{...counts},risk:null};lastRes.code=lastRes.source==='blueprint'?[...codeFindings]:[];
+  lastRes={job:job||'Job',R,when:new Date(),who:pname($('who').value),source:src,eng:$('jobeng').textContent,counts:{...counts},risk:null};lastRes.code=lastRes.source==='blueprint'?[...codeFindings]:[];
   if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
 }
 
@@ -682,11 +688,11 @@ async function addPlanFiles(files){
       $('planmsg').textContent='Opening the PDF…';
       try{if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
         const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;const n=Math.min(pdf.numPages,20);
-        for(let i=1;i<=n;i++){$('planmsg').textContent='Reading page '+i+' of '+n+'…';const pg=await pdf.getPage(i);const v0=pg.getViewport({scale:1});const sc=Math.min(3,2200/Math.max(v0.width,v0.height));const v=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=v.width;c.height=v.height;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:cx,viewport:v}).promise;const b=await toBlob(c);planImgs.push({blob:b,url:URL.createObjectURL(b),name:'Page '+i,on:true})}
+        for(let i=1;i<=n;i++){$('planmsg').textContent='Reading page '+i+' of '+n+'…';const pg=await pdf.getPage(i);const v0=pg.getViewport({scale:1});const sc=Math.min(3,2200/Math.max(v0.width,v0.height));const v=pg.getViewport({scale:sc});const c=document.createElement('canvas');c.width=v.width;c.height=v.height;const cx=c.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:cx,viewport:v}).promise;const b=await toBlob(c);planImgs.push({blob:b,url:URL.createObjectURL(b),name:'Page '+i,file:f.name,on:true})}
         if(pdf.numPages>20)toast('Only the first 20 pages were loaded')}
       catch(e){toast('Could not open that PDF here. Try screenshots of the electrical sheets.')}
     }else if(f.type.startsWith('image/')){
-      try{const i=await loadImg(f);const sc=Math.min(1,2200/Math.max(i.width,i.height));const c=document.createElement('canvas');c.width=Math.round(i.width*sc);c.height=Math.round(i.height*sc);c.getContext('2d').drawImage(i,0,0,c.width,c.height);const b=await toBlob(c);planImgs.push({blob:b,url:URL.createObjectURL(b),name:f.name.replace(/\.[^.]+$/,'').slice(0,18)||'Sheet',on:true})}catch(e){toast('Could not read '+f.name)}
+      try{const i=await loadImg(f);const sc=Math.min(1,2200/Math.max(i.width,i.height));const c=document.createElement('canvas');c.width=Math.round(i.width*sc);c.height=Math.round(i.height*sc);c.getContext('2d').drawImage(i,0,0,c.width,c.height);const b=await toBlob(c);planImgs.push({blob:b,url:URL.createObjectURL(b),name:f.name.replace(/\.[^.]+$/,'').slice(0,18)||'Sheet',file:f.name,on:true})}catch(e){toast('Could not read '+f.name)}
     }
   }
   renderSheets();
@@ -739,9 +745,8 @@ function buildFromCounts(){
   add(null,c('b15'),'Homeline 15A 1-pole breaker');add(null,c('b15a'),'Homeline 15A AFCI breaker');add('SE1031',c('b20'),'Homeline 20A 1-pole breaker');add('SE1032',c('b20a'),'Homeline 20A AFCI breaker');add('SE1033',c('b30'),'Homeline 30A 2-pole breaker');add(null,c('b50'),'Homeline 40 or 50A 2-pole breaker');
   const lines=[...out.values()].map(o=>({...o,qty:Math.ceil(o.qty)}));
   if(!lines.length){toast('Add some counts first');return}
-  $('jobtext').value=($('jobname').value||'Job')+' (from blueprint)\n'+lines.map(l=>l.text+' - '+l.qty+(l.id?' '+byId(l.id).unit:'')+(l.note?'   ('+l.note+')':'')).join('\n');
   $('jobeng').textContent='Built from the device counts with the assumptions above. Wire is a rough estimate.';
-  showJob(lines);$('jobout').scrollIntoView({behavior:'smooth'});
+  showJob(lines,'blueprint');$('jobout').scrollIntoView({behavior:'smooth'});
 }
 $('planfile').onchange=async e=>{await addPlanFiles([...e.target.files]);e.target.value=''};
 $('plango').onclick=countPlan;$('buildlist').onclick=buildFromCounts;
@@ -1021,7 +1026,7 @@ document.addEventListener('click',e=>{
   if(d.copylink){navigator.clipboard?.writeText(tagLink(byId(d.copylink))).then(()=>toast('Tag link copied'),()=>toast('Copy was blocked here'));return}
   if(d.nfcdone){put('items',{...byId(d.nfcdone),nfc:true});detail(d.nfcdone);render();toast('Marked as tagged');return}
   if(t.id==='copytags'){const tl=S.items.filter(x=>x.kind==='tool').map(x=>x.code+'  '+x.name+'\n'+tagLink(x)).join('\n\n');navigator.clipboard?.writeText(tl).then(()=>toast('All tool tag links copied'),()=>toast('Copy was blocked here'));return}
-  if(d.jmode){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',b===t));const pl=d.jmode==='plan';$('jm-plan').hidden=!pl;$('jm-list').hidden=pl;$('jm-list2').hidden=pl;return}
+  if(d.jmode){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',b===t));const pl=d.jmode==='plan';$('jm-plan').hidden=!pl;$('jm-list').hidden=pl;$('jm-list2').hidden=pl;clearJob();return}
   if('sheet' in d){const p=planImgs[+d.sheet];p.on=!p.on;renderSheets();return}
   if(t.id==='renv'){const a=$('rv-from').value,b=$('rv-to').value.trim();if(!b)return;let k=0;for(const x of S.items)if((x.vendor||'')===a){put('items',{...x,vendor:b});k++}toast('Changed '+k+' items to '+b);renderSetup();return}
   if(t.id==='jobpdf'){jobPdf(t);return}
@@ -1042,7 +1047,7 @@ $('jobgo').onclick=runJob;
 $('jobfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
   if(f.type.startsWith('image/')){if(!sample){toast('Reading a photo of a list needs Claude, which is not available here');return}$('jobout').innerHTML='<div class="card">Reading the photo…</div>';try{const r=await sample('Transcribe this electrical material list as plain lines, one item per line, "description - quantity unit". Text only.',{images:[f],modelTier:'default'});$('jobtext').value=r.text;runJob()}catch(err){$('jobout').innerHTML='<div class="card">Could not read the photo.</div>'}}
   else{$('jobtext').value=await f.text();runJob()}e.target.value=''};
-$('jobtext').value=SAMPLEJOB;
+$('jobsample').onclick=()=>{$('jobtext').value=SAMPLEJOB;$('jobname').value='Hansen basement finish (sample)';runJob()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
 
 /* ---------- Claude and the shared database light up when available ---------- */
