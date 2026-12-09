@@ -75,6 +75,15 @@ To let someone sign in without waiting for an email:
 3. Enter their email and a starting password, and tick **Auto Confirm User**.
 4. Give them the password. They sign in with **Sign in with password**, and can change it under **Setup → My password**.
 
+## 7. Saved jobs and prints (one-time)
+
+The Jobs tab saves jobs, their status, uploaded prints and material checks in the shared database. It needs one table and a private file bucket:
+
+1. In Supabase, open **SQL Editor > New query**.
+2. Paste everything from `supabase/jobs.sql` in this repo and click **Run**. It is safe to run again.
+3. Reload the app. If the Jobs tab shows a yellow note about a database step, this hasn't run yet.
+
+Prints are kept in the private **prints** bucket (Storage in Supabase), up to 50 MB per file. Only people on the staff list can open them. The free Supabase plan includes 1 GB of file storage.
 ## 8. Keeping the free database awake (automatic)
 
 Supabase pauses a free project after about a week with no activity. The app has a small daily job (`api/keepalive.js`, scheduled in `vercel.json`) that Vercel runs every day around 8 AM Mountain time. It makes one tiny database request, so the project never sits idle. Nothing to set up: Vercel picks it up on deploy. You can see it under the project's **Settings > Cron Jobs** in Vercel, and run it by hand there.
