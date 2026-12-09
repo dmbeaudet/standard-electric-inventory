@@ -1,0 +1,37 @@
+[
+ {
+  "id": "locs",
+  "data": {
+   "list": [
+    "A1",
+    "A2",
+    "A3",
+    "A4",
+    "A5",
+    "A6",
+    "A7",
+    "A8",
+    "A9",
+    "A10",
+    "B1",
+    "B2",
+    "B3",
+    "B4",
+    "B5",
+    "B6",
+    "B7",
+    "B8",
+    "B9",
+    "B10",
+    "Wire cage",
+    "Conduit rack",
+    "Tool crib",
+    "Truck 1",
+    "Truck 2",
+    "Truck 3",
+    "Job site"
+   ]
+  },
+  "updated_at": "2026-12-08T22:49:06.778+00:00"
+ }
+]

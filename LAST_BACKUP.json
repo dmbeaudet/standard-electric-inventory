@@ -1,0 +1,16 @@
+{
+  "at": "2026-12-09T06:11:57.438Z",
+  "tables": {
+    "items": 73,
+    "people": 13,
+    "log": 14,
+    "meta": 1,
+    "jobs": 1,
+    "staff": 4
+  },
+  "prints": {
+    "total": 1,
+    "new": 1,
+    "skipped": []
+  }
+}
