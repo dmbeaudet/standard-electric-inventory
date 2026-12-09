@@ -30,20 +30,22 @@ h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;letter
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:1fr auto 1fr;grid-template-areas:'who logo gear' 'mode mode mode';align-items:center;column-gap:10px;row-gap:2px}
+.top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:auto minmax(0,1fr) 84px;grid-template-areas:'who logo gear' 'who logo mode';align-items:center;column-gap:10px;row-gap:0}
 .brand{display:contents}
-.brand #mode{grid-area:mode;text-align:center;font-size:12px}
-.top .who{grid-area:who;justify-self:start}
-.whobtn{display:inline-flex;align-items:center;gap:6px;font-weight:600;max-width:150px}
-.whobtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .gear{grid-area:gear;justify-self:end}
+.brand #mode{grid-area:mode;justify-self:end;align-self:start;text-align:right;font-size:11px;line-height:1.25;white-space:normal;max-width:100%}
+.top .who{grid-area:who;justify-self:start;align-self:center}
+.top .gear{align-self:end}
+.whobtn{display:inline-flex;align-items:center;gap:6px;font-weight:600;padding:6px 10px;text-align:left;line-height:1.15}
+.whobtn svg{flex:none}
+.whobtn span{width:min-content;min-width:3em}.top .gear{grid-area:gear;justify-self:end}
 .brand b{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1}
 /* logo drawn in the text colour (mask), so it always contrasts in light and dark mode */
 .logo,.lglogo{display:block;background:currentColor;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat;aspect-ratio:1879/810}
-.brand .logo{grid-area:logo;height:44px;justify-self:center;opacity:1}
+.brand .logo{grid-area:logo;width:100%;max-width:170px;height:auto;justify-self:center;opacity:1}
 .neclink{border:0;background:none;padding:0;font:inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
 .lglogo{width:min(260px,70%);margin:4px auto 10px;color:var(--ink)}
 .brand span{font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.who{width:auto;max-width:120px;flex:none;background:transparent;border:1px solid color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg);border-radius:8px;padding:8px 10px;min-height:40px;font-size:15px}
+.who{width:auto;max-width:150px;flex:none;background:transparent;border:1px solid color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg);border-radius:8px;padding:8px 10px;min-height:40px;font-size:15px}
 .gear{background:transparent;border:0;color:var(--bg);width:44px;height:44px;border-radius:8px;display:grid;place-items:center}
 main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-left,0px)) 110px}
 .view{display:none}
