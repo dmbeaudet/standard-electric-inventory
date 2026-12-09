@@ -84,6 +84,9 @@ The Jobs tab saves jobs, their status, uploaded prints and material checks in th
 3. Reload the app. If the Jobs tab shows a yellow note about a database step, this hasn't run yet.
 
 Prints are kept in the private **prints** bucket (Storage in Supabase), up to 50 MB per file. Only people on the staff list can open them. The free Supabase plan includes 1 GB of file storage.
+## 8. Keeping the free database awake (automatic)
+
+Supabase pauses a free project after about a week with no activity. The app has a small daily job (`api/keepalive.js`, scheduled in `vercel.json`) that Vercel runs every day around 8 AM Mountain time. It makes one tiny database request, so the project never sits idle. Nothing to set up: Vercel picks it up on deploy. You can see it under the project's **Settings > Cron Jobs** in Vercel, and run it by hand there.
 
 ## Notes
 
