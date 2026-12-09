@@ -403,5 +403,350 @@
    "itemId": "mmxgapmvin4ql"
   },
   "updated_at": "2026-12-09T17:20:56.191+00:00"
+ },
+ {
+  "id": "lmxgnq9ul3bd2",
+  "data": {
+   "id": "lmxgnq9ul3bd2",
+   "ts": 1796852743005,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "3/4\" EMT set screw coupling",
+   "itemId": "m2078"
+  },
+  "updated_at": "2026-12-09T21:45:43.005+00:00"
+ },
+ {
+  "id": "lmxgnqp5gbxdt",
+  "data": {
+   "id": "lmxgnqp5gbxdt",
+   "ts": 1796852762836,
+   "act": "adjust",
+   "job": "",
+   "qty": 0,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "3/4\" EMT set screw coupling",
+   "itemId": "m2078"
+  },
+  "updated_at": "2026-12-09T21:46:02.836+00:00"
+ },
+ {
+  "id": "lmxgnvjpgyat0",
+  "data": {
+   "id": "lmxgnvjpgyat0",
+   "ts": 1796852989060,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "3/4\" EMT set screw coupling",
+   "itemId": "m2078"
+  },
+  "updated_at": "2026-12-09T21:49:49.06+00:00"
+ },
+ {
+  "id": "lmxgnvsxuhm9v",
+  "data": {
+   "id": "lmxgnvsxuhm9v",
+   "ts": 1796853001026,
+   "act": "add",
+   "job": "",
+   "qty": 24,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "3/4\" EMT set screw coupling",
+   "itemId": "m2078"
+  },
+  "updated_at": "2026-12-09T21:50:01.027+00:00"
+ },
+ {
+  "id": "lmxgo3is1awr6",
+  "data": {
+   "id": "lmxgo3is1awr6",
+   "ts": 1796853361105,
+   "act": "add",
+   "job": "",
+   "qty": 2,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "6” wafer can light",
+   "itemId": "mmxgo3is1mn11"
+  },
+  "updated_at": "2026-12-09T21:56:01.107+00:00"
+ },
+ {
+  "id": "lmxgo7foy516b",
+  "data": {
+   "id": "lmxgo7foy516b",
+   "ts": 1796853543730,
+   "act": "adjust",
+   "job": "",
+   "qty": 30,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "1/2” LT",
+   "itemId": "mmxgo4f94b7q1"
+  },
+  "updated_at": "2026-12-09T21:59:03.731+00:00"
+ },
+ {
+  "id": "lmxgoajrqj8n4",
+  "data": {
+   "id": "lmxgoajrqj8n4",
+   "ts": 1796853688982,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Gold wood screws (assorted)",
+   "itemId": "m2006"
+  },
+  "updated_at": "2026-12-09T22:01:28.982+00:00"
+ },
+ {
+  "id": "lmxgoqdl6a3bn",
+  "data": {
+   "id": "lmxgoqdl6a3bn",
+   "ts": 1796854427466,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Wire Tugger",
+   "itemId": "mmxgoqdl2esqn"
+  },
+  "updated_at": "2026-12-09T22:13:47.47+00:00"
+ },
+ {
+  "id": "lmxgorbhu7rbk",
+  "data": {
+   "id": "lmxgorbhu7rbk",
+   "ts": 1796854471410,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Rack-A-Tier",
+   "itemId": "mmxgorbhurk80"
+  },
+  "updated_at": "2026-12-09T22:14:31.411+00:00"
+ },
+ {
+  "id": "lmxgos56hlvpc",
+  "data": {
+   "id": "lmxgos56hlvpc",
+   "ts": 1796854509881,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Rack-A-Tier (Large)",
+   "itemId": "mmxgos56hjb1a"
+  },
+  "updated_at": "2026-12-09T22:15:09.881+00:00"
+ },
+ {
+  "id": "lmxgot13z06n5",
+  "data": {
+   "id": "lmxgot13z06n5",
+   "ts": 1796854551263,
+   "act": "add",
+   "job": "",
+   "qty": 2,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Wire Tub Spinner",
+   "itemId": "mmxgot13z1hje"
+  },
+  "updated_at": "2026-12-09T22:15:51.263+00:00"
+ },
+ {
+  "id": "lmxgotsgx5i4j",
+  "data": {
+   "id": "lmxgotsgx5i4j",
+   "ts": 1796854586721,
+   "act": "add",
+   "job": "",
+   "qty": 2,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Wire Tub Spinner",
+   "itemId": "mmxgotsgxbfno"
+  },
+  "updated_at": "2026-12-09T22:16:26.722+00:00"
+ },
+ {
+  "id": "lmxgov5ozdm30",
+  "data": {
+   "id": "lmxgov5ozdm30",
+   "ts": 1796854650515,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Milwaukee 6 pack charger",
+   "itemId": "mmxgov5ozo03d"
+  },
+  "updated_at": "2026-12-09T22:17:30.516+00:00"
+ },
+ {
+  "id": "lmxgoxdd25up4",
+  "data": {
+   "id": "lmxgoxdd25up4",
+   "ts": 1796854753766,
+   "act": "add",
+   "job": "",
+   "qty": 200,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "10/3 Romex",
+   "itemId": "mmxgoxdd2d0y7"
+  },
+  "updated_at": "2026-12-09T22:19:13.766+00:00"
+ },
+ {
+  "id": "lmxgp26xxfja0",
+  "data": {
+   "id": "lmxgp26xxfja0",
+   "ts": 1796854978725,
+   "act": "add",
+   "job": "",
+   "qty": 150,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "12/3 Romex",
+   "itemId": "mmxgp26xwqykf"
+  },
+  "updated_at": "2026-12-09T22:22:58.727+00:00"
+ },
+ {
+  "id": "lmxgp2r2rekao",
+  "data": {
+   "id": "lmxgp2r2rekao",
+   "ts": 1796855004819,
+   "act": "add",
+   "job": "",
+   "qty": 400,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "12/3 Romex",
+   "itemId": "mmxgp2r2rdfqn"
+  },
+  "updated_at": "2026-12-09T22:23:24.82+00:00"
+ },
+ {
+  "id": "lmxgp463g0r4r",
+  "data": {
+   "id": "lmxgp463g0r4r",
+   "ts": 1796855070940,
+   "act": "add",
+   "job": "",
+   "qty": 100,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "12/2 Romex",
+   "itemId": "mmxgp463g8shd"
+  },
+  "updated_at": "2026-12-09T22:24:30.94+00:00"
+ },
+ {
+  "id": "lmxgp5d1s9xc4",
+  "data": {
+   "id": "lmxgp5d1s9xc4",
+   "ts": 1796855126608,
+   "act": "add",
+   "job": "",
+   "qty": 250,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "14/2 Romex",
+   "itemId": "mmxgp5d1rwhak"
+  },
+  "updated_at": "2026-12-09T22:25:26.608+00:00"
+ },
+ {
+  "id": "lmxgp6cdkmldu",
+  "data": {
+   "id": "lmxgp6cdkmldu",
+   "ts": 1796855172392,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Milwaukee M12 Staple Gun",
+   "itemId": "mmxgp6cdk0fxs"
+  },
+  "updated_at": "2026-12-09T22:26:12.393+00:00"
+ },
+ {
+  "id": "lmxgp71obmz80",
+  "data": {
+   "id": "lmxgp71obmz80",
+   "ts": 1796855205179,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Milwaukee M18 hole hawg",
+   "itemId": "mmxgp71ob9beb"
+  },
+  "updated_at": "2026-12-09T22:26:45.179+00:00"
+ },
+ {
+  "id": "lmxgp7zswpffc",
+  "data": {
+   "id": "lmxgp7zswpffc",
+   "ts": 1796855249408,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Torque Wrench ft/lbs",
+   "itemId": "mmxgp7zswn1bf"
+  },
+  "updated_at": "2026-12-09T22:27:29.409+00:00"
+ },
+ {
+  "id": "lmxgp9bly80id",
+  "data": {
+   "id": "lmxgp9bly80id",
+   "ts": 1796855311366,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Milwaukee Wood Auger Bits",
+   "itemId": "mmxgp9bly7ug4"
+  },
+  "updated_at": "2026-12-09T22:28:31.366+00:00"
+ },
+ {
+  "id": "lmxgpa1q7tn62",
+  "data": {
+   "id": "lmxgpa1q7tn62",
+   "ts": 1796855345215,
+   "act": "add",
+   "job": "",
+   "qty": 1,
+   "who": "pmxfoue4hjbne",
+   "from": "",
+   "item": "Milwaukee Crimper Dies",
+   "itemId": "mmxgpa1q7emew"
+  },
+  "updated_at": "2026-12-09T22:29:05.216+00:00"
  }
 ]

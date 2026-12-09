@@ -1,5 +1,25 @@
 [
  {
+  "id": "company",
+  "data": {
+   "id": "company",
+   "web": "standardelectricmt.com",
+   "name": "Standard Electric Company",
+   "email": "nnordlund@standardelectricmt.com",
+   "phone": "(406) 548-2852",
+   "address": "Bozeman, MT",
+   "suppliers": {
+    "CED Bozeman": {
+     "email": "",
+     "phone": "(406) 587-5566",
+     "account": "",
+     "address": "38 Quail Run Rd\nBozeman, MT"
+    }
+   }
+  },
+  "updated_at": "2026-12-09T21:44:13.359+00:00"
+ },
+ {
   "id": "locs",
   "data": {
    "list": [
