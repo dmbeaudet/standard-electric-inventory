@@ -709,8 +709,10 @@ function seed(){
 /* ---------- Storage: local by default, shared database when the page can reach it ---------- */
 let S={items:[],people:[],log:[],locs:[]};
 let shared=null; // the db namespace when in shared mode
-function loadLocal(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items)){const sd=seed();s.items.forEach(x=>{if(x.kind==='tool'&&x.nfc===undefined){const y=sd.items.find(z=>z.id===x.id);x.nfc=y?y.nfc:false;x.tracker=y?y.tracker:''}});return s}}catch(e){}return seed()}
+function loadLocal(){try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.items)){s.items.forEach(asItem);const sd=seed();s.items.forEach(x=>{if(x.kind==='tool'&&x.nfc===undefined){const y=sd.items.find(z=>z.id===x.id);x.nfc=y?y.nfc:false;x.tracker=y?y.tracker:''}});return s}}catch(e){}return seed()}
 function saveLocal(){if(shared)return;try{localStorage.setItem(KEY,JSON.stringify({...S,log:S.log.slice(0,400)}))}catch(e){}}
+// Anything in the Tools category is a tool (one per item, checked in and out), however it was added.
+function asItem(x){if(x&&x.cat==='Tools'&&x.kind!=='tool')Object.assign(x,{kind:'tool',qty:1,unit:'ea',min:0,par:1,nfc:!!x.nfc,tracker:x.tracker||'',out:x.out||null});return x}
 function put(coll,obj){ // one write path for every change
   const arr=S[coll];const i=arr.findIndex(x=>x.id===obj.id);if(i<0)arr.unshift(obj);else arr[i]=obj;
   if(shared){shared.collection(coll).doc(obj.id).set(JSON.parse(JSON.stringify(obj))).catch(err=>toast('Could not save to the shared database: '+(err?.message||'refused')))}
@@ -942,10 +944,11 @@ async function upcPhoto(file){
 }
 document.addEventListener('change',e=>{if(e.target.id==='upcphoto'){const f=e.target.files[0];e.target.value='';if(f)upcPhoto(f)}});
 function saveForm(id,kind,next){
+  const cat0=($('e-cat')||{}).value;const toMat=kind==='tool'&&cat0&&cat0!=='Tools';if(cat0==='Tools')kind='tool';else if(toMat)kind='material';
   const g=k=>{const e=$('e-'+k);return e?e.value.trim():undefined};const n=k=>{const v=parseFloat(g(k));return isFinite(v)?v:0};
   const old=id?byId(id):null;
-  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:newPhoto||''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),level:g('level')||'',notes:g('notes')||'',mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet')};
-  if(kind!=='tool'){Object.assign(x,{qty:n('qty'),unit:g('unit')||'ea',min:n('min'),par:n('par')||n('min'),vendor:g('vendor'),cost:n('cost')})}else Object.assign(x,{qty:1,unit:'ea',min:0,par:1,nfc:g('nfc')==='1',tracker:g('tracker')||''});
+  const x={...(old||{id:uid(kind==='tool'?'t':'m'),kind,onOrder:0,reorderQty:0,out:null,photo:newPhoto||''}),name:g('name')||'Unnamed item',cat:g('cat'),loc:g('loc'),level:g('level')||'',notes:g('notes')||'',mfr:g('mfr'),part:g('part'),code:g('code'),sheet:g('sheet'),kind};
+  if(kind!=='tool'){Object.assign(x,{qty:toMat?1:n('qty'),unit:g('unit')||'ea',min:n('min'),par:n('par')||n('min'),vendor:g('vendor'),cost:n('cost')})}else Object.assign(x,{qty:1,unit:'ea',min:0,par:1,nfc:g('nfc')==='1',tracker:g('tracker')||''});
   if(old&&old.qty!==x.qty)log(x,'adjust',x.qty);
   if(!old){newPhoto='';try{localStorage.setItem('se-addloc',x.loc);localStorage.setItem('se-addlevel',x.level)}catch(e){}if(x.qty)log(x,'add',x.qty,'','')}
   put('items',x);render();if(next){closeSheet();toast('Saved '+x.name+'. Take the next photo.');$('addphoto').click();return}detail(x.id);toast('Saved');
@@ -1405,14 +1408,14 @@ async function startCloud(session){
   signedIn={email,name:p.name,pid:p.id};try{localStorage.setItem(meKey,p.id)}catch(e){}renderWho();
 }
 function applyCloud(got){
-  shared=SBDB;S.items=got.items;S.jobs=got.jobs||S.jobs||[];if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
+  shared=SBDB;S.items=got.items.map(asItem);S.jobs=got.jobs||S.jobs||[];if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
   const locs=got.meta.find?.(m=>Array.isArray(m.list));if(locs)S.locs=[...locs.list];
   const co=got.meta.find?.(m=>m&&m.id==='company');if(co)S.co={...CO0,...co};
   renderWho();render();openDeep();
   sb.channel('inventory').on('postgres_changes',{event:'*',schema:'public'},p=>{
     const t=p.table;if(!TABLES.includes(t)&&t!=='jobs')return;
     if(t==='meta'){if(p.new?.data?.list)S.locs=[...p.new.data.list];if(p.new?.data?.id==='company')S.co={...CO0,...p.new.data};render();return}
-    if(p.eventType==='DELETE'){S[t]=S[t].filter(x=>x.id!==p.old.id)}else{const o=p.new.data;const i=S[t].findIndex(x=>x.id===o.id);if(i<0)S[t].unshift(o);else S[t][i]=o}
+    if(p.eventType==='DELETE'){S[t]=S[t].filter(x=>x.id!==p.old.id)}else{const o=t==='items'?asItem(p.new.data):p.new.data;const i=S[t].findIndex(x=>x.id===o.id);if(i<0)S[t].unshift(o);else S[t][i]=o}
     if(t==='log')S.log.sort((a,b)=>b.ts-a.ts);if(t==='people')renderWho();render();
   }).subscribe();
 }
@@ -2005,7 +2008,7 @@ async function boot(){
 async function seedShared(btn){const db=await window.claude.use('db');btn.disabled=true;btn.textContent='Copying…';
   try{for(const c of ['items','people'])for(const o of S[c])await db.collection(c).doc(o.id).set(JSON.parse(JSON.stringify(o)));await db.doc('meta/locs').set({list:S.locs});await db.doc('meta/company').set(JSON.parse(JSON.stringify({...CO0,...S.co,id:'company'})));$('banner').innerHTML='';goShared(db);toast('Shared inventory started')}catch(e){btn.textContent='Could not write: '+(e?.message||'refused')}}
 function goShared(db){shared=db;
-  db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>({...d.data()}));render()},()=>{});
+  db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>asItem({...d.data()}));render()},()=>{});
   db.collection('people').onSnapshot(s=>{if(s.docs.length){S.people=s.docs.map(d=>({...d.data()}));renderWho()}},()=>{});
   db.collection('log').orderBy('ts','desc').limit(300).onSnapshot(s=>{S.log=s.docs.map(d=>({...d.data()}));if(view()==='setup')renderSetup()},()=>{});
   db.doc('meta/locs').onSnapshot(s=>{if(s.exists&&Array.isArray(s.data().list))S.locs=[...s.data().list];render()},()=>{});
