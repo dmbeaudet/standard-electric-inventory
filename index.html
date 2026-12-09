@@ -111,6 +111,11 @@ textarea{min-height:200px;resize:vertical;line-height:1.4}
 .sect{font-size:22px;margin:22px 0 8px}
 .vendor{font-family:"Barlow Condensed",sans-serif;font-size:19px;margin:16px 0 4px;display:flex;justify-content:space-between}
 .orow{display:grid;grid-template-columns:minmax(0,1fr) 84px auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.orow.ck{grid-template-columns:30px minmax(0,1fr) 84px auto}
+.orow.off>span,.orow.off input{opacity:.45}
+.ock{width:24px;height:24px;margin:0;accent-color:var(--blue)}
+.allbar{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:14px 0 2px}
+.allbar label{display:flex;align-items:center;gap:10px;font-weight:600}
 .orow input{min-height:42px;text-align:right;padding:8px}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px))}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--mut);text-decoration:none;font-size:13px;font-weight:600;padding:4px 0;min-height:52px;position:relative}
@@ -477,7 +482,7 @@ const ago=t=>{const d=(Date.now()-t)/day;if(d<1/24)return 'just now';if(d<1)retu
 const icon=it=>'<div class="ic">'+(it.photo&&it.photo.startsWith('data:image/')?'<img alt="" src="'+esc(it.photo)+'">':svgI(it.cat))+'</div>';
 
 /* ---------- UI state ---------- */
-const F={q:'',cat:'',loc:''};
+const F={q:'',cat:'',loc:'',unsel:new Set()};
 let scanMode='use',lastJob=localStorage.getItem('se-job')||'';
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),3200)}
 
@@ -513,6 +518,7 @@ function renderTools(){
 }
 
 function renderReorder(){
+  const keep={};document.querySelectorAll('#rolist input[id^="rq-"]').forEach(i=>keep[i.id]=i.value);
   const need=S.items.filter(needsOrder);const on=S.items.filter(x=>x.kind==='material'&&x.onOrder>0);
   const sug=x=>x.reorderQty||Math.max(1,Math.ceil(x.par-tot(x)));
   const total=need.reduce((s,x)=>s+sug(x)*(x.cost||0),0);
@@ -520,16 +526,16 @@ function renderReorder(){
   const all=[...new Set(need.map(x=>x.vendor||'No vendor set'))].sort((a,b)=>need.filter(x=>(x.vendor||'No vendor set')===b).length-need.filter(x=>(x.vendor||'No vendor set')===a).length||a.localeCompare(b));
   if(!all.includes(F.sup))F.sup=all[0]||'';
   $('rosup').innerHTML=all.length?all.map(v=>'<option'+(v===F.sup?' selected':'')+' value="'+esc(v)+'">'+esc(v)+' ('+need.filter(x=>(x.vendor||'No vendor set')===v).length+')</option>').join(''):'<option value="">Nothing to order</option>';
-  $('orderpdf').disabled=$('copyorder').disabled=!all.length;
-  const vendors=all.filter(v=>v===F.sup);
-  let h=vendors.map(v=>{const rs=need.filter(x=>(x.vendor||'No vendor set')===v);return '<div class="vendor"><span>'+esc(v)+'</span><span class="note">'+rs.length+' item'+(rs.length>1?'s':'')+'</span></div>'+rs.map(x=>'<div class="orow"><span><button class="nm" style="border:0;background:none;padding:0;text-align:left" data-open="'+esc(x.id)+'">'+esc(x.name)+'</button><div class="mt">'+esc(x.part)+' · have <b class="lowt">'+fmtQ(tot(x))+'</b> of min '+fmtQ(x.min)+(x.reorderQty?' · for a job':'')+'</div></span><input type="number" inputmode="decimal" min="0" id="rq-'+esc(x.id)+'" value="'+sug(x)+'" aria-label="Order quantity"><button class="btn sm" data-ordered="'+esc(x.id)+'">Ordered</button></div>').join('')}).join('');
+  const vendors=all.filter(v=>v===F.sup);const cur=need.filter(x=>(x.vendor||'No vendor set')===F.sup);const nsel=cur.filter(x=>!F.unsel.has(x.id)).length;
+  $('orderpdf').disabled=$('copyorder').disabled=!nsel;
+  let h=vendors.map(v=>{const rs=cur;return '<div class="vendor"><span>'+esc(v)+'</span><span class="note">'+nsel+' of '+rs.length+' item'+(rs.length>1?'s':'')+' selected</span></div><div class="allbar"><label><input type="checkbox" class="ock" id="roall"'+(nsel===rs.length?' checked':'')+'> Select all</label><span class="note">Uncheck to leave off this order</span></div>'+rs.map(x=>'<div class="orow ck'+(F.unsel.has(x.id)?' off':'')+'"><input type="checkbox" class="ock" data-osel="'+esc(x.id)+'"'+(F.unsel.has(x.id)?'':' checked')+' aria-label="Include '+esc(x.name)+'"><span><button class="nm" style="border:0;background:none;padding:0;text-align:left" data-open="'+esc(x.id)+'">'+esc(x.name)+'</button><div class="mt">'+esc(x.part)+' · have <b class="lowt">'+fmtQ(tot(x))+'</b> of min '+fmtQ(x.min)+(x.reorderQty?' · for a job':'')+'</div></span><input type="number" inputmode="decimal" min="0" id="rq-'+esc(x.id)+'" value="'+esc(keep['rq-'+x.id]??sug(x))+'" aria-label="Order quantity"><button class="btn sm" data-ordered="'+esc(x.id)+'">Ordered</button></div>').join('')}).join('');
   if(!need.length)h='<div class="empty">Nothing is low right now.</div>';
-  if(on.length)h+='<h2 class="sect">On order</h2>'+on.map(x=>'<div class="orow"><span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+fmtQ(x.onOrder)+' '+esc(x.unit)+' from '+esc(x.vendor||'vendor')+'</div></span><span></span><button class="btn sm blue" data-recv="'+esc(x.id)+'">Received</button></div>').join('');
-  $('rolist').innerHTML=h;
+  if(on.length)h+='<h2 class="sect">On order</h2>'+on.map(x=>'<div class="orow ck"><span></span><span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+fmtQ(x.onOrder)+' '+esc(x.unit)+' from '+esc(x.vendor||'vendor')+'</div></span><span></span><button class="btn sm blue" data-recv="'+esc(x.id)+'">Received</button></div>').join('');
+  $('rolist').innerHTML=h;const a=$('roall');if(a)a.indeterminate=nsel>0&&nsel<cur.length;
 }
-const supLines=v=>S.items.filter(needsOrder).filter(x=>(x.vendor||'No vendor set')===v).map(x=>({it:x,q:parseFloat(($('rq-'+x.id)||{}).value)||Math.max(1,Math.ceil(x.par-tot(x)))}));
+const supLines=v=>S.items.filter(needsOrder).filter(x=>!F.unsel.has(x.id)).filter(x=>(x.vendor||'No vendor set')===v).map(x=>({it:x,q:parseFloat(($('rq-'+x.id)||{}).value)||Math.max(1,Math.ceil(x.par-tot(x)))}));
 function orderText(){const need=S.items.filter(needsOrder);const vs=[F.sup].filter(Boolean);
-  return vs.map(v=>'Standard Electric order: '+v+'\n'+need.filter(x=>(x.vendor||'No vendor set')===v).map(x=>{const q=($('rq-'+x.id)||{}).value||Math.ceil(x.par-tot(x));return '- '+q+' '+x.unit+'  '+x.name+'  ('+x.mfr+' '+x.part+')'}).join('\n')).join('\n\n')}
+  return vs.map(v=>'Standard Electric order: '+v+'\n'+need.filter(x=>(x.vendor||'No vendor set')===v&&!F.unsel.has(x.id)).map(x=>{const q=($('rq-'+x.id)||{}).value||Math.ceil(x.par-tot(x));return '- '+q+' '+x.unit+'  '+x.name+'  ('+x.mfr+' '+x.part+')'}).join('\n')).join('\n\n')}
 
 function badges(){const n=S.items.filter(needsOrder).length;const b=$('robadge');b.hidden=!n;b.textContent=n}
 
@@ -1159,6 +1165,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t.dataset.photo&&t.fi
 $('who').onchange=()=>{try{localStorage.setItem(meKey,$('who').value)}catch(e){}};
 document.addEventListener('change',e=>{if(e.target.id==='cs-pick'){F.cosup=e.target.value;renderSetup()}});
 $('rosup').onchange=e=>{F.sup=e.target.value;renderReorder()};
+$('rolist').addEventListener('change',e=>{const t=e.target;if(t.dataset.osel){t.checked?F.unsel.delete(t.dataset.osel):F.unsel.add(t.dataset.osel);renderReorder()}else if(t.id==='roall'){S.items.filter(needsOrder).filter(x=>(x.vendor||'No vendor set')===F.sup).forEach(x=>t.checked?F.unsel.delete(x.id):F.unsel.add(x.id));renderReorder()}});
 $('q').oninput=e=>{F.q=e.target.value;renderStock()};
 $('codego').onclick=()=>{const v=$('code').value.trim();if(v)scanResult(v)};
 $('code').onkeydown=e=>{if(e.key==='Enter')$('codego').click()};
