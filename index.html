@@ -33,7 +33,9 @@ button{cursor:pointer}
 .top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:1fr auto 1fr;grid-template-areas:'who logo gear' 'mode mode mode';align-items:center;column-gap:10px;row-gap:2px}
 .brand{display:contents}
 .brand #mode{grid-area:mode;text-align:center;font-size:12px}
-.top .who{grid-area:who;justify-self:start}.top .gear{grid-area:gear;justify-self:end}
+.top .who{grid-area:who;justify-self:start}
+.whobtn{display:inline-flex;align-items:center;gap:6px;font-weight:600;max-width:150px}
+.whobtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top .gear{grid-area:gear;justify-self:end}
 .brand b{font-family:"Barlow Condensed",sans-serif;font-size:24px;line-height:1}
 /* logo drawn in the text colour (mask), so it always contrasts in light and dark mode */
 .logo,.lglogo{display:block;background:currentColor;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat;aspect-ratio:1879/810}
@@ -201,7 +203,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 <body>
 <header class="top">
   <div class="brand"><span class="logo" id="hdrlogo" role="img" aria-label="Standard Electric Company"></span><span id="mode">Inventory · saved on this device</span></div>
-  <select class="who" id="who" aria-label="Who is using the app"></select>
+  <select class="who" id="who" aria-label="Who is using the app"></select><button class="who whobtn" id="whobtn" hidden aria-label="Signed in. Tap to sign out"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span id="whoname"></span></button>
   <button class="gear" data-go="setup" aria-label="Setup and data"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
 </header>
 
@@ -503,7 +505,9 @@ const F={q:'',cat:'',loc:'',unsel:new Set()};
 let scanMode='use',lastJob=localStorage.getItem('se-job')||'';
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('on'),3200)}
 
-function renderWho(){const w=$('who');const cur=localStorage.getItem(meKey)||'p1';w.innerHTML=S.people.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');w.value=S.people.some(p=>p.id===cur)?cur:(S.people[0]||{}).id||''}
+let signedIn=null; // {email,name,pid} once signed in to the shared database
+function renderWho(){const w=$('who');const cur=signedIn?.pid||localStorage.getItem(meKey)||'p1';w.innerHTML=S.people.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');w.value=S.people.some(p=>p.id===cur)?cur:(S.people[0]||{}).id||'';
+  w.hidden=!!signedIn;$('whobtn').hidden=!signedIn;if(signedIn)$('whoname').textContent=signedIn.name}
 
 function renderStock(){
   const mats=S.items;
@@ -898,8 +902,10 @@ async function startCloud(session){
   applyCloud(got);
   let skip=false;try{skip=!!localStorage.getItem(pkKey+'-skip')}catch(e){}
   if(canPasskey()&&!hasPasskey()&&!skip)$('banner').innerHTML='<div class="banner"><b>Sign in faster with Face ID?</b> Set it up once on this phone and skip the email next time. <div class="btns" style="margin-top:8px"><button class="btn sm blue" id="pkon">Turn on Face ID</button><button class="btn sm alt" id="pkskip">Not now</button></div></div>';
-  const {data:st}=await sb.from('staff').select('name').eq('email',email).maybeSingle();
-  const p=st?.name&&S.people.find(x=>x.name.toLowerCase()===st.name.toLowerCase());if(p){$('who').value=p.id;try{localStorage.setItem(meKey,p.id)}catch(e){}}
+  const {data:st}=await sb.from('staff').select('name').ilike('email',email).maybeSingle();
+  const name=(st?.name||'').trim()||email.split('@')[0].replace(/[._-]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+  let p=S.people.find(x=>x.name.toLowerCase()===name.toLowerCase());if(!p){p={id:uid('p'),name};put('people',p)}
+  signedIn={email,name:p.name,pid:p.id};try{localStorage.setItem(meKey,p.id)}catch(e){}renderWho();
 }
 function applyCloud(got){
   shared=SBDB;S.items=got.items;S.jobs=got.jobs||S.jobs||[];if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
@@ -1317,7 +1323,8 @@ document.addEventListener('click',e=>{
   if(t.id==='jobpdf'){jobPdf(t);return}
   if(t.id==='jobxlsx'){jobXlsx(t);return}
   if(t.id==='seeddb'){standalone?seedCloud(t):seedShared(t);return}
-  if(t.id==='signout'){sb&&sb.auth.signOut();return}
+  if(t.id==='signout'){signedIn=null;renderWho();sb&&sb.auth.signOut();return}
+  if(t.id==='whobtn'){openSheet('<h2 style="font-size:26px;margin:6px 0 2px">'+esc(signedIn?.name||'')+'</h2><p class="note" style="margin-top:0">Signed in as '+esc(signedIn?.email||'')+'. Everything you use, move, count or order is recorded under your name.</p><p class="note">Name wrong? The office changes it in the staff table in Supabase.</p><div class="btns" style="margin-top:12px"><button class="btn alt" id="signout">Sign out</button></div>');return}
   if(t.id==='pkon'){addPasskey(t);return}
   if(t.id==='setpw'){const pw=$('newpw').value;if(pw.length<8){toast('Use at least 8 characters');return}t.disabled=true;sb.auth.updateUser({password:pw}).then(({error})=>{t.disabled=false;if(error)toast('Could not save: '+error.message);else{$('newpw').value='';toast('Password saved. Use it next time you sign in.')}});return}
   if(t.id==='pkskip'){try{localStorage.setItem(pkKey+'-skip','1')}catch(e){}$('banner').innerHTML='';toast('You can turn on Face ID later in Setup.');return}
