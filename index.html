@@ -109,6 +109,13 @@ textarea{min-height:200px;resize:vertical;line-height:1.4}
 .tbl{width:100%;border-collapse:collapse;font-size:14px;margin:4px 0 8px}
 .tbl td,.tbl th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .tbl th{font-size:12px;color:var(--mut);font-weight:600}
+.xlwrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:10px;-webkit-overflow-scrolling:touch}
+.xl{border-collapse:separate;border-spacing:0;font-size:14px;min-width:100%}
+.xl td,.xl th{padding:7px 8px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);text-align:left;vertical-align:top;max-width:280px;min-width:56px;white-space:pre-wrap;word-break:normal;overflow-wrap:break-word;background:var(--card)}
+.xl th{position:sticky;top:0;z-index:2;font-size:13px;font-weight:700;background:var(--ink);color:var(--bg)}
+.xl td:first-child,.xl th:first-child{position:sticky;left:0;z-index:1;min-width:130px;max-width:170px;box-shadow:1px 0 0 var(--line)}
+.xl th:first-child{z-index:3}
+.xl .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .tbl .r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 #trends summary{font-weight:700;font-size:17px;padding:12px 0;cursor:pointer}
 .tag.grey{background:var(--steel);color:var(--mut)}
@@ -1191,10 +1198,57 @@ async function keepExport(L,kind,blob,name){if(!L.jobId||!L.checkId||!jobById(L.
   catch(e){toast('Made the '+XK[kind].label+' but could not save it to the job: '+(e?.message||'error'))}}
 async function storedBlob(x){if(x.path.startsWith('local:')){const b=await idb('get',x.path.slice(6));if(!b)throw new Error('it was saved on another device');return b}
   const {data,error}=await sb.storage.from('prints').download(x.path);if(error)throw error;if(!data||!data.size)throw new Error('the saved file is empty');return data}
+/* Saved Excel viewer: reads the stored workbook with ExcelJS and shows each tab as a table. The files hold formulas without results, so the few formula types the quote workbook uses are worked out here */
+function xlEval(wb){const memo=new Map();
+  const colN=s=>{let n=0;for(const ch of s)n=n*26+ch.charCodeAt(0)-64;return n};
+  const sheetOf=(n,ws)=>n?wb.getWorksheet(n.replace(/!$/,'').replace(/^'(.*)'$/,'$1').replace(/''/g,"'"))||ws:ws;
+  const num=v=>typeof v==='number'?v:v===''||v==null?0:isNaN(+v)?0:+v;
+  function get(ws,r,c){const k=ws.id+':'+r+':'+c;if(memo.has(k))return memo.get(k);memo.set(k,0);let v=ws.getRow(r).getCell(c).value;
+    if(v&&typeof v==='object'){if(v instanceof Date)v=v.toLocaleDateString();else if('formula' in v||'sharedFormula' in v)v=(v.result!=null&&typeof v.result!=='object')?v.result:(v.formula?calc(v.formula,ws):'');else if(v.richText)v=v.richText.map(t=>t.text).join('');else if(v.text!=null)v=v.text;else if(v.error)v=v.error;else v=''}
+    if(v==null)v='';memo.set(k,v);return v}
+  function tok(f){const T=[];const re=/\s*(?:((?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_]*)!)?(\$?[A-Z]{1,3}\$?\d+(?::\$?[A-Z]{1,3}\$?\d+)?)(?![A-Za-z0-9(])|("(?:[^"]|"")*")|(\d+(?:\.\d+)?)|([A-Z][A-Z0-9.]*)\(|(<=|>=|<>|[-+*/&=<>(),]))/y;
+    let m;re.lastIndex=0;while(re.lastIndex<f.length&&(m=re.exec(f))){if(m[2])T.push({t:'ref',sh:m[1],a:m[2]});else if(m[3])T.push({t:'v',v:m[3].slice(1,-1).replace(/""/g,'"')});else if(m[4])T.push({t:'v',v:+m[4]});else if(m[5])T.push({t:'fn',v:m[5]});else if(m[6])T.push({t:'op',v:m[6]});if(/^\s*$/.test(f.slice(re.lastIndex)))break}
+    if(re.lastIndex<f.trim().length&&!/^\s*$/.test(f.slice(re.lastIndex)))throw new Error('unsupported');return T}
+  function calc(f,ws){try{const T=tok(f);let i=0;const pk=()=>T[i],nx=()=>T[i++];const isOp=v=>pk()&&pk().t==='op'&&pk().v===v;
+      const cells=x=>{const sh=sheetOf(x.sh,ws);const [a,b]=x.a.replace(/\$/g,'').split(':');const p=s=>{const m=s.match(/^([A-Z]+)(\d+)$/);return [colN(m[1]),+m[2]]};const [c1,r1]=p(a),[c2,r2]=b?p(b):[c1,r1];const out=[];for(let r=r1;r<=r2;r++)for(let c=c1;c<=c2;c++)out.push(get(sh,r,c));return out};
+      const flat=a=>a.flatMap(x=>Array.isArray(x)?x:[x]);
+      const crit=(v,c)=>{const m=String(c).match(/^(<>|>=|<=|=|>|<)?(.*)$/);const op=m[1]||'=',w=m[2];const n=w!==''&&!isNaN(+w);const a=n?num(v):String(v).toLowerCase(),b=n?+w:w.toLowerCase();return op==='='?a===b:op==='<>'?a!==b:op==='>'?a>b:op==='<'?a<b:op==='>='?a>=b:a<=b};
+      const FN={SUM:a=>flat(a).reduce((s,v)=>s+(typeof v==='number'?v:0),0),MAX:a=>Math.max(...flat(a).filter(v=>typeof v==='number')),MIN:a=>Math.min(...flat(a).filter(v=>typeof v==='number')),IF:a=>a[0]&&a[0]!==0?a[1]:(a.length>2?a[2]:false),ROUND:a=>{const p=10**num(a[1]);return Math.round(num(a[0])*p)/p},
+        SUMIFS:a=>{const s=a[0];let t=0;s.forEach((v,k)=>{for(let j=1;j<a.length;j+=2)if(!crit(a[j][k],a[j+1]))return;t+=num(v)});return t}};
+      const prim=()=>{const x=nx();if(!x)throw 0;if(x.t==='v')return x.v;if(x.t==='ref'){const c=cells(x);return x.a.includes(':')?c:c[0]}
+        if(x.t==='fn'){const a=[];if(!isOp(')'))do{a.push(cmp())}while(isOp(',')&&nx());if(!isOp(')'))throw 0;nx();const g=FN[x.v];if(!g)throw 0;return g(a)}
+        if(x.v==='(') {const v=cmp();nx();return v}if(x.v==='-')return -num(prim());if(x.v==='+')return num(prim());throw 0};
+      const mul=()=>{let v=prim();while(isOp('*')||isOp('/')){const o=nx().v,w=prim();v=o==='*'?num(v)*num(w):num(v)/num(w)}return v};
+      const add=()=>{let v=mul();while(isOp('+')||isOp('-')){const o=nx().v,w=mul();v=o==='+'?num(v)+num(w):num(v)-num(w)}return v};
+      const cat=()=>{let v=add();while(isOp('&')){nx();v=String(v)+String(add())}return v};
+      const cmp=()=>{let v=cat();while(pk()&&pk().t==='op'&&['=','<>','<','>','<=','>='].includes(pk().v)){const o=nx().v,w=cat();const n=typeof v==='number'||typeof w==='number';const a=n&&v!==''&&w!==''?num(v):String(v).toLowerCase(),b=n&&v!==''&&w!==''?num(w):String(w).toLowerCase();v=o==='='?a===b:o==='<>'?a!==b:o==='<'?a<b:o==='>'?a>b:o==='<='?a<=b:a>=b}return v};
+      const v=cmp();return Array.isArray(v)?v[0]:v}catch(e){return ''}}
+  return get}
+function xlFmt(v,fmt){if(typeof v==='boolean')return v?'TRUE':'FALSE';if(typeof v!=='number'||!isFinite(v))return String(v??'');fmt=fmt||'';
+  if(fmt.includes('%'))return Math.round(v*1000)/10+'%';if(fmt.includes('$'))return (v<0?'-$':'$')+Math.abs(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  return Number.isInteger(v)?v.toLocaleString():(Math.round(v*100)/100).toLocaleString()}
+async function viewXlsx(x){const head='<h2 style="font-size:24px;margin:6px 0 2px;word-break:break-word">'+esc(x.name)+'</h2><p class="note" style="margin-top:0">Saved '+fmtD(x.at)+(x.by?' by '+esc(x.by):'')+'. Read-only view; Share or download to edit it in Excel.</p>';
+  openSheet(head+'<p class="note">Opening the workbook…</p>');
+  try{const b=await storedBlob(x);if(!window.ExcelJS)await loadScript('https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
+    const wb=new ExcelJS.Workbook();await wb.xlsx.load(await b.arrayBuffer());const get=xlEval(wb);
+    const W=wb.worksheets.filter(ws=>!ws.state||ws.state==='visible');if(!W.length)throw new Error('the workbook has no tabs');
+    const table=ws=>{let rN=ws.rowCount,cN=ws.columnCount;const val=(r,c)=>get(ws,r,c);
+      while(rN>0&&[...Array(cN)].every((_,c)=>val(rN,c+1)===''))rN--;while(cN>0&&[...Array(rN)].every((_,r)=>val(r+1,cN)===''))cN--;
+      if(!rN||!cN)return '<p class="note">This tab is empty.</p>';
+      const hdr=ws.name!=='Summary';let h='<div class="xlwrap"><table class="xl">';
+      for(let r=1;r<=rN;r++){const row=ws.getRow(r);h+=(r===1&&hdr?'<thead>':'')+'<tr>';
+        for(let c=1;c<=cN;c++){const cell=row.getCell(c),v=val(r,c),tag=r===1&&hdr?'th':'td';const n=typeof v==='number';const fc=cell.font?.color?.argb||'';
+          const cw=Math.round(Math.min(c===1?170:240,Math.max(56,(ws.getColumn(c).width||10)*7.5)));const st=[r===1?'min-width:'+cw+'px':'',cell.font?.bold&&tag==='td'?'font-weight:700':'',tag==='td'&&fc==='FFCF2A1F'?'color:var(--red)':tag==='td'&&fc==='FF1D5BBF'?'color:var(--blue)':''].filter(Boolean).join(';');h+='<'+tag+(n?' class="r"':'')+(st?' style="'+st+'"':'')+'>'+esc(xlFmt(v,cell.numFmt))+'</'+tag+'>'}
+        h+='</tr>'+(r===1&&hdr?'</thead><tbody>':'')}
+      return h+(hdr?'</tbody>':'')+'</table></div>'};
+    const show=i=>{$('xltabs').innerHTML=W.map((ws,k)=>'<button class="chip'+(k===i?' on':'')+'" data-xltab="'+k+'">'+esc(ws.name)+'</button>').join('');$('xlbody').innerHTML=table(W[i])};
+    openSheet(head+'<div class="chips" id="xltabs" role="tablist" aria-label="Workbook tabs"></div><div id="xlbody"></div><div class="btns" style="margin-top:12px"><button class="btn blue" id="xlshare">Share or download</button></div><p class="note" id="xlmsg"></p>');
+    $('xltabs').onclick=e=>{const t=e.target.closest('[data-xltab]');if(t)show(+t.dataset.xltab)};
+    $('xlshare').onclick=()=>deliver(new Blob([b],{type:XK.xlsx.type}),x.name,null,$('xlmsg'));show(0)}
+  catch(e){openSheet(head+'<p>Could not open the workbook ('+esc(e?.message||'error')+').</p>')}}
 async function openStored(x,ext){
   // Excel: hand the file itself to the share sheet / download, the same way as when it was made (a new tab shows a blank page on iPhone)
-  if(ext==='xlsx'){const msg=$('exportmsg')||{textContent:''};toast('Getting '+x.name+'…');
-    try{const b=await storedBlob(x);await deliver(new Blob([b],{type:XK.xlsx.type}),x.name,null,msg)}catch(e){toast('Could not open it: '+(e?.message||'error'))}return}
+  if(ext==='xlsx')return viewXlsx(x);
   const w=window.open('','_blank');
   try{let url;if(x.path.startsWith('local:'))url=URL.createObjectURL(await storedBlob(x));else{const {data,error}=await sb.storage.from('prints').createSignedUrl(x.path,3600);if(error)throw error;url=data.signedUrl}
     if(w)w.location.href=url;else location.href=url}
