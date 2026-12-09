@@ -38,6 +38,7 @@ button{cursor:pointer}
 /* logo drawn in the text colour (mask), so it always contrasts in light and dark mode */
 .logo,.lglogo{display:block;background:currentColor;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat;aspect-ratio:1879/810}
 .brand .logo{grid-area:logo;height:44px;justify-self:center;opacity:1}
+.neclink{border:0;background:none;padding:0;font:inherit;color:var(--blue);text-decoration:underline;cursor:pointer}
 .lglogo{width:min(260px,70%);margin:4px auto 10px;color:var(--ink)}
 .brand span{font-size:13px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .who{width:auto;max-width:120px;flex:none;background:transparent;border:1px solid color-mix(in srgb,var(--bg) 40%,transparent);color:var(--bg);border-radius:8px;padding:8px 10px;min-height:40px;font-size:15px}
@@ -756,7 +757,19 @@ async function countPlan(){
   $('plango').disabled=false;
 }
 let codeFindings=[];
-function renderCode(){const f=codeFindings;$('codeout').innerHTML=f.length?'<h2 class="sect">Code check</h2><p class="note" style="margin-top:-4px">First-pass review against the 2023 NEC as adopted in Montana. Advisory only: it can miss things and can be wrong, and it does not replace plan review or the inspector.</p><div class="list">'+f.map(x=>'<div class="jr"><div><div class="nm">'+esc(x.finding)+'</div><div class="mt">'+esc(x.where||'')+(x.sheet?' · '+esc(x.sheet):'')+(x.fix?' · Fix: '+esc(x.fix):'')+'</div></div><div class="nums"><span class="tag '+(x.severity==='likely issue'?'red':'blue')+'">'+esc(x.severity==='likely issue'?'Likely issue':'Verify')+'</span><div class="note">NEC '+esc(x.nec||'')+'</div></div></div>').join('')+'</div>':''}
+function renderCode(){const f=codeFindings;$('codeout').innerHTML=f.length?'<h2 class="sect">Code check</h2><p class="note" style="margin-top:-4px">First-pass review against the 2023 NEC as adopted in Montana. Advisory only: it can miss things and can be wrong, and it does not replace plan review or the inspector.</p><div class="list">'+f.map((x,i)=>'<div class="jr"><div><div class="nm">'+esc(x.finding)+'</div><div class="mt">'+esc(x.where||'')+(x.sheet?' · '+esc(x.sheet):'')+(x.fix?' · Fix: '+esc(x.fix):'')+'</div></div><div class="nums"><span class="tag '+(x.severity==='likely issue'?'red':'blue')+'">'+esc(x.severity==='likely issue'?'Likely issue':'Verify')+'</span><div class="note">'+(x.nec?'<button class="neclink" data-nec="'+esc(x.nec)+'" data-fi="'+i+'">NEC '+esc(x.nec)+'</button>':'')+'</div></div></div>').join('')+'</div>':''}
+const NECC={};const NEC_URL='https://www.nfpa.org/codes-and-standards/nfpa-70-standard-development/70';
+async function necPopup(sec,fi){const f=codeFindings[fi]||{};const base=String(sec).replace(/^NEC\s*/i,'').trim();
+  const head='<h2 style="font-size:26px;margin:6px 0 2px">NEC '+esc(base)+'</h2><p class="note" style="margin-top:0">2023 National Electrical Code, as adopted in Montana</p>';
+  const foot='<p class="note" style="margin-top:14px">Plain-language summary by Claude, not the official code text. Check the code book or the inspector before relying on it. <a href="'+NEC_URL+'" target="_blank" rel="noopener">NFPA 70 at nfpa.org</a>.</p>';
+  const show=d=>openSheet(head+(f.finding?'<p class="note"><b>Finding:</b> '+esc(f.finding)+'</p>':'')+(d.title?'<h3 style="margin:10px 0 4px">'+esc(d.title)+'</h3>':'')+'<p style="white-space:pre-wrap;margin:6px 0">'+esc(d.summary||'')+'</p>'+(Array.isArray(d.key_points)&&d.key_points.length?'<ul style="margin:6px 0 6px 18px;padding:0">'+d.key_points.map(k=>'<li style="margin:3px 0">'+esc(k)+'</li>').join('')+'</ul>':'')+(d.applies?'<p><b>On this job:</b> '+esc(d.applies)+'</p>':'')+(d.montana?'<p><b>Montana:</b> '+esc(d.montana)+'</p>':'')+foot);
+  if(!sample){openSheet(head+'<p>Summaries need Claude, which runs on the live app.</p>'+foot);return}
+  const key=base+'|'+(f.finding||'');if(NECC[key]){show(NECC[key]);return}
+  openSheet(head+'<p class="note">Looking up NEC '+esc(base)+'…</p>');
+  try{const d=await sample.json('An electrician in Montana tapped NEC section '+base+' (2023 NFPA 70, which Montana enforces with state amendments in ARM 24.301). Explain what that section requires in plain English, as a senior electrician would. Paraphrase; do not quote the code text verbatim. Name the section heading. If the reference is a subsection (for example 210.8(A)(6)), focus on that subsection and briefly mention the parent rule.'+(f.finding?' It was cited for this plan finding: "'+f.finding+'"'+(f.where?' at '+f.where:'')+'. Say briefly how it applies.':'')+' If Montana has amended this section, or you are not sure, say so in "montana"; otherwise leave it empty. If you are unsure what the section says, say that plainly rather than guessing.\nReturn only JSON: {"title":"section heading","summary":"2-4 sentences","key_points":["short bullet",...],"applies":"how it applies to the finding, or empty","montana":"amendment note or empty"}',{effort:'medium'});
+    NECC[key]=d;if(codeFindings[fi])codeFindings[fi].necSum=(d.title?d.title+': ':'')+(d.summary||'');if(lastRes&&lastRes.code&&lastRes.code[fi]&&lastRes.code[fi].finding===f.finding)lastRes.code[fi].necSum=codeFindings[fi].necSum;
+    if($('pn').innerHTML.includes('Looking up NEC '+esc(base)))show(d)}
+  catch(e){openSheet(head+'<p>Could not get a summary right now ('+esc(e?.message||'error')+').</p>'+foot)}}
 function buildFromCounts(){
   for(const k of DEVKEYS){const v=parseFloat(($('dv-'+k)||{}).value);counts[k]=v>0?v:0}
   const A=k=>parseFloat($('a-'+k).value)||0;const waste=1+A('waste')/100;
@@ -953,7 +966,7 @@ async function jobPdf(btn){
     (risk.risks||[]).forEach((r,i)=>{need(40);para((i+1)+'. '+r.risk+'  ['+String(r.severity||'').toUpperCase()+']',11,{bold:true,color:r.severity==='high'?red:ink});para('Action: '+(r.mitigation||''),10,{x:M+14,w:W-2*M-14,color:mut});y+=4});
     para(risk.by==='Claude'?'Risk assessment drafted by Claude from the stock check. Review before relying on it.':'Risk assessment from built-in rules (Claude was not available).',8,{color:mut});y+=12;
     if(L.code&&L.code.length){para('Code check (2023 NEC as adopted in Montana)',15,{bold:true});para('First-pass review by Claude from the plan sheets. Advisory only: it can miss items or be wrong and does not replace plan review or the inspector.',9,{color:mut});y+=2;
-      L.code.forEach((f,i)=>{need(30);para((i+1)+'. '+f.finding+'  ['+(f.severity==='likely issue'?'LIKELY ISSUE':'VERIFY')+', NEC '+(f.nec||'')+']',10,{bold:true,color:f.severity==='likely issue'?red:ink});para((f.where?f.where+(f.sheet?', '+f.sheet:'')+'. ':'')+(f.fix?'Fix: '+f.fix:''),9,{x:M+14,w:W-2*M-14,color:mut})});y+=10}
+      L.code.forEach((f,i)=>{need(30);para((i+1)+'. '+f.finding+'  ['+(f.severity==='likely issue'?'LIKELY ISSUE':'VERIFY')+', NEC '+(f.nec||'')+']',10,{bold:true,color:f.severity==='likely issue'?red:ink});para((f.where?f.where+(f.sheet?', '+f.sheet:'')+'. ':'')+(f.fix?'Fix: '+f.fix:''),9,{x:M+14,w:W-2*M-14,color:mut});if(f.necSum)para('NEC '+(f.nec||'')+' in brief: '+f.necSum,8.5,{x:M+14,w:W-2*M-14,color:mut})});y+=10}
     const SB=L.R.filter(r=>r.sub);if(SB.length){para('Substitutions',15,{bold:true});SB.forEach(r=>{need(30);para(fmtQ(r.qty)+(r.it?' '+r.it.unit:'')+'  '+lineName(r),10,{bold:true});para('in place of '+r.sub.from+(r.sub.reason?'. Reason: '+r.sub.reason:'')+'. Set by '+r.sub.by+', '+new Date(r.sub.at).toLocaleString()+'.',9,{x:M+14,w:W-2*M-14,color:mut})});y+=10}
     if(L.qa&&L.qa.length){para('Review notes',15,{bold:true});L.qa.forEach(x=>{need(30);para('Q: '+x.q,10,{bold:true});para(x.a,9,{x:M+14,w:W-2*M-14,color:mut});y+=4});para('Answers drafted by Claude. Check before relying on them.',8,{color:mut});y+=10}
     para('Materials',15,{bold:true});
@@ -1132,6 +1145,7 @@ document.addEventListener('click',e=>{
   if('sheet' in d){const p=planImgs[+d.sheet];p.on=!p.on;renderSheets();return}
   if(t.id==='renv'){const a=$('rv-from').value,b=$('rv-to').value.trim();if(!b)return;let k=0;for(const x of S.items)if((x.vendor||'')===a){put('items',{...x,vendor:b});k++}toast('Changed '+k+' items to '+b);renderSetup();return}
   if(t.dataset.unsub!==undefined&&lastRes){const i=+t.dataset.unsub,r=lastRes.R[i];if(r&&r.sub){lastRes.R[i]=evalLine(r.sub.orig);lastRes.risk=null;renderJob();toast('Substitute removed')}return}
+  if(t.dataset.nec){necPopup(t.dataset.nec,+t.dataset.fi);return}
   if(t.id==='jobpdf'){jobPdf(t);return}
   if(t.id==='jobxlsx'){jobXlsx(t);return}
   if(t.id==='seeddb'){standalone?seedCloud(t):seedShared(t);return}
