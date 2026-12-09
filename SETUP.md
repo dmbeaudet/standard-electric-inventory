@@ -88,6 +88,20 @@ Prints are kept in the private **prints** bucket (Storage in Supabase), up to 50
 
 Supabase pauses a free project after about a week with no activity. The app has a small daily job (`api/keepalive.js`, scheduled in `vercel.json`) that Vercel runs every day around 8 AM Mountain time. It makes one tiny database request, so the project never sits idle. Nothing to set up: Vercel picks it up on deploy. You can see it under the project's **Settings > Cron Jobs** in Vercel, and run it by hand there.
 
+## 9. Weekly backups to GitHub
+
+Every Sunday night a GitHub Action copies every database table (as JSON) and every uploaded print to a branch called **backups** in this repo. Each week is a new commit, so older weeks stay in the branch history. Vercel ignores that branch.
+
+It needs two secrets, added once:
+
+1. In Supabase, open **Project Settings > API Keys**. Under **Secret keys**, copy a secret key (it starts with `sb_secret_`; create one if none is listed). On the older screen it's the **service_role** key. Keep it private: it can read everything.
+2. In GitHub, open this repo's **Settings > Secrets and variables > Actions > New repository secret** and add:
+   - `SUPABASE_URL`: the Project URL (the same value as in Vercel)
+   - `SUPABASE_SERVICE_ROLE_KEY`: the key from step 1
+3. To test it, open the **Actions** tab, pick **Weekly backup**, and click **Run workflow**. When it turns green, switch to the `backups` branch to see the files.
+
+GitHub's free plan for private repos includes 2,000 Action minutes a month; a backup takes about a minute.
+
 ## Notes
 
 - The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.
