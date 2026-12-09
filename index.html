@@ -33,7 +33,7 @@ h1,h2,h3,.cond{font-family:"Barlow Condensed",Barlow,system-ui,sans-serif;letter
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}
-.top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:auto minmax(0,1fr) 84px;grid-template-areas:'who logo gear' 'who logo mode';align-items:center;column-gap:10px;row-gap:0}
+.top{position:sticky;top:0;z-index:20;background:var(--ink);color:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 10px) max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:auto minmax(0,1fr) 88px;grid-template-areas:'who logo gear' 'who logo mode';align-items:center;column-gap:10px;row-gap:0}
 .brand{display:contents}
 .brand #mode{grid-area:mode;justify-self:end;align-self:start;text-align:right;font-size:11px;line-height:1.25;white-space:normal;max-width:100%}
 .top .who{grid-area:who;justify-self:start;align-self:center}
@@ -219,13 +219,24 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 .dev.has .nm{color:var(--ink)}
 .dev .nm{font-weight:500;color:var(--mut)}
 .devh{font-family:"Barlow Condensed",sans-serif;font-size:18px;margin:14px 0 2px}
+.top .tbtns{grid-area:gear;justify-self:end;display:flex;gap:4px}.top .tbtns .gear{width:42px;height:42px}
+.hlphead{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.title .hlpq,.hlp-q{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;border:1.5px solid var(--line);color:var(--mut);font:600 15px/1 Barlow,sans-serif;text-decoration:none;vertical-align:middle;margin-left:8px;background:var(--card)}
+.hlp-q{width:20px;height:20px;font-size:12px;margin:0 2px}
+.hlptoc ol{margin:0 0 8px;padding-left:22px}.hlptoc li{margin:6px 0}.hlptoc ol ol{margin-top:4px;padding-left:18px;font-size:15px}
+.hlptoc a,.hlp a{color:var(--blue);font-weight:500}
+.hlp section{scroll-margin-top:96px}.hlp h3{font-size:19px;margin:16px 0 4px}
+.hlptip,.hlpwarn{border-left:4px solid var(--blue);background:color-mix(in srgb,var(--blue) 8%,transparent);padding:8px 12px;border-radius:4px}
+.hlpwarn{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
+.hlpfaq dt{font-weight:700;margin-top:10px}.hlpfaq dd{margin:2px 0 0 0;color:var(--mut)}
+.hlp .totop{font-size:14px;display:inline-block;margin:2px 0 6px}
 </style>
 </head>
 <body>
 <header class="top">
   <div class="brand"><span class="logo" id="hdrlogo" role="img" aria-label="Standard Electric Company"></span><span id="mode">Inventory · saved on this device</span></div>
   <select class="who" id="who" aria-label="Who is using the app"></select><button class="who whobtn" id="whobtn" hidden aria-label="Signed in. Tap to sign out"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span id="whoname"></span></button>
-  <button class="gear" data-go="setup" aria-label="Setup and data"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <div class="tbtns"><button class="gear" id="helpbtn" aria-label="Help"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.9 2.6c-.8.4-1.2 1-1.2 1.8v.6"/><circle cx="12" cy="17.2" r=".6" fill="currentColor"/></svg></button><button class="gear" data-go="setup" aria-label="Setup and data"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
 </header>
 
 <main>
@@ -234,7 +245,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 <section class="view" id="v-stock">
   <div class="split">
     <div class="stick">
-      <h1 class="title">Warehouse</h1>
+      <h1 class="title">Warehouse<a class="hlpq" href="#help-stock" aria-label="Help for this screen">?</a></h1>
       <p class="sub">Tap a shelf to see what is on it. Red handles have something low.</p>
       <div class="panel">
         <div class="phead"><h3 id="areahd">Storage</h3><button class="chip" data-shelf="">Show all</button></div>
@@ -254,14 +265,14 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 </section>
 
 <section class="view" id="v-tools">
-  <h1 class="title">Tools</h1>
+  <h1 class="title">Tools<a class="hlpq" href="#help-tools" aria-label="Help for this screen">?</a></h1>
   <p class="sub">Who has what, and where the rest of the tools are. Tools with an NFC tag: hold the top of the iPhone to the tag and the tool's page opens.</p>
   <div class="figs" id="toolfigs"></div>
   <div id="toolout"></div>
 </section>
 
 <section class="view" id="v-scan">
-  <h1 class="title">Scan</h1>
+  <h1 class="title">Scan<a class="hlpq" href="#help-scan" aria-label="Help for this screen">?</a></h1>
   <div class="seg" id="seg">
     <button data-mode="use" class="on">Use stock</button>
     <button data-mode="add">Receive</button>
@@ -280,7 +291,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 </section>
 
 <section class="view" id="v-reorder">
-  <h1 class="title">Reorder list</h1>
+  <h1 class="title">Reorder list<a class="hlpq" href="#help-reorder" aria-label="Help for this screen">?</a></h1>
   <p class="sub">Items at or below their minimum, plus anything added from a job check.</p>
   <div class="figs" id="rofigs"></div>
   <div class="form" style="margin-top:4px"><label class="w">Supplier<select id="rosup"></select></label></div>
@@ -291,14 +302,14 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 </section>
 
 <section class="view" id="v-job">
-  <h1 class="title">Jobs</h1>
+  <h1 class="title">Jobs<a class="hlpq" href="#help-job" aria-label="Help for this screen">?</a></h1>
   <p class="sub">Every job with its status, prints by revision, material checks and what was pulled from stock.</p>
   <div id="jobsbanner"></div>
   <div class="chips" id="jobchips"></div>
   <div class="form" style="grid-template-columns:minmax(0,1fr) auto;align-items:end;margin-bottom:6px"><label><input id="jobsearch" type="search" placeholder="Search jobs, customers, addresses" aria-label="Search jobs"></label><button class="btn blue" id="jobnew">New job</button></div>
   <div id="jobrows" class="list"></div>
   <details id="trends"><summary>Material trends and job pipeline</summary><div id="trendout"></div></details>
-  <h1 class="title" id="chk" style="margin-top:26px">Check a job</h1>
+  <h1 class="title" id="chk" style="margin-top:26px">Check a job<a class="hlpq" href="#help-check" aria-label="Help for this screen">?</a></h1>
   <p class="sub">Start from a material list or from the electrical plan sheets. Either way it is checked against stock: what you have, what is short, and what you don't carry.</p>
   <div class="form" style="margin-bottom:10px"><label class="w">Job<select id="jobpick"><option value="">Quick check (not saved)</option></select></label><label class="w" id="jobnamel">Name for this check<input id="jobname" placeholder="e.g. Hansen basement finish"></label></div>
   <div class="seg" id="jseg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-jmode="list" class="on">Material list</button><button data-jmode="plan">From a blueprint</button></div>
@@ -349,8 +360,206 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
 </section>
 
 <section class="view" id="v-setup">
-  <h1 class="title">Setup and data</h1>
+  <h1 class="title">Setup and data<a class="hlpq" href="#help-setup" aria-label="Help for this screen">?</a></h1>
   <div id="setupout"></div>
+</section>
+<section class="view" id="v-help">
+  <div class="hlphead"><h1 class="title">Help</h1><button class="btn alt small" id="hlpback">Back</button></div>
+  <p class="sub">How to use the Standard Electric inventory app. Tap a topic, or search. The <a href="manual.pdf" target="_blank" rel="noopener">full manual (PDF)</a> has screenshots of every screen.</p>
+  <div class="search"><input id="hlpq" type="search" placeholder="Search help, e.g. pick list, NFC, password" autocomplete="off" aria-label="Search help"></div>
+  <p class="note" id="hlpnone" hidden>Nothing in help matches that. Try a shorter word.</p>
+  <nav class="hlptoc" id="hlptoc" aria-label="Help contents">
+    <h2 class="sect">Contents</h2>
+    <ol>
+      <li><a href="#help-start">Getting started and signing in</a></li>
+      <li><a href="#help-workflow">The everyday workflow</a></li>
+      <li><a href="#help-stock">Stock: storage spots, items and counts</a>
+        <ol><li><a href="#help-item">An item's page</a></li><li><a href="#help-photoadd">Add an item from a photo</a></li><li><a href="#help-labels">Print QR labels</a></li></ol></li>
+      <li><a href="#help-tools">Tools: check out, check in, NFC tags</a></li>
+      <li><a href="#help-scan">Scan: use stock, receive, tools</a></li>
+      <li><a href="#help-job">Jobs: saved jobs, prints and status</a></li>
+      <li><a href="#help-check">Check a job against stock</a>
+        <ol><li><a href="#help-blueprint">From a blueprint (takeoff)</a></li><li><a href="#help-code">Code check and NEC summaries</a></li><li><a href="#help-ask">Ask about this job and substitutes</a></li><li><a href="#help-exports">Job PDF and Excel</a></li></ol></li>
+      <li><a href="#help-pick">Pick list</a></li>
+      <li><a href="#help-reorder">Reorder: building and sending orders</a></li>
+      <li><a href="#help-setup">Setup and data</a></li>
+      <li><a href="#help-trouble">Troubleshooting</a></li>
+      <li><a href="#help-office">For the office: people, backups, costs</a></li>
+    </ol>
+  </nav>
+
+  <div class="prose hlp">
+  <section id="help-start"><h2 class="sect">Getting started and signing in</h2>
+    <p>Open <b>standard-electric-inventory.vercel.app</b> in Safari. To get an app icon, tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
+    <ul>
+      <li><b>Sign in with password</b> is the normal way in. The office sets up your email and a starting password; change it any time in <a href="#help-setup">Setup, My password</a>.</li>
+      <li><b>Email me a sign-in link</b> is a backup. Open the newest email on the same phone. The email service only sends a few messages an hour, so use your password when you can.</li>
+      <li><b>Face ID</b>: once it is switched on, sign in once with your password, then tap <b>Turn on Face ID</b>.</li>
+    </ul>
+    <p><b>The top bar.</b> Your name is on the left (tap it to sign out). On the right, <b>?</b> opens this help at the topic for the screen you are on, and the gear opens <a href="#help-setup">Setup</a>. "Shared, live" under them means everyone sees your changes right away.</p>
+    <p><b>The tabs</b> along the bottom: <a href="#help-stock">Stock</a>, <a href="#help-tools">Tools</a>, <a href="#help-scan">Scan</a> (the big round button), <a href="#help-reorder">Reorder</a> (the red number is how many items need ordering) and <a href="#help-job">Jobs</a>. Each screen's title has a small <span class="hlp-q">?</span> that opens its help.</p>
+  </section>
+
+  <section id="help-workflow"><h2 class="sect">The everyday workflow</h2>
+    <ol>
+      <li><b>Plan:</b> create a job, upload its prints, and <a href="#help-check">check it against stock</a> from a material list or the blueprint.</li>
+      <li><b>Quote:</b> review shortages and code notes, then make the <a href="#help-exports">job PDF and Excel</a>.</li>
+      <li><b>Pick:</b> when the job is awarded, open its <a href="#help-pick">pick list</a> and walk the storage unit in order.</li>
+      <li><b>Use:</b> at the shelf or on the job, <a href="#help-scan">scan</a> the item, enter the quantity and the job, and tap <b>Use</b>.</li>
+      <li><b>Reorder:</b> low stock and pick-list shortages land on <a href="#help-reorder">Reorder</a>. Make the order and mark it <b>Ordered</b>.</li>
+      <li><b>Receive:</b> when it arrives, tap <b>Received</b> or scan in <b>Receive</b> mode.</li>
+    </ol>
+    <p class="hlptip"><b>Good habits:</b> always pick the job when you take material, so job costs and trends fill in. If a count is wrong, use <b>Set count</b> on the item after counting, instead of guessing with Use or Add.</p>
+  </section>
+
+  <section id="help-stock"><h2 class="sect">Stock: storage spots, items and counts</h2>
+    <p>The map shows the storage spots in walking order: <b>Front left corner, Shelf 1 to 3, Back left corner, Back wall, Back right corner, Shelf 4 to 9, Front right corner</b>. The walk goes down the left column and back up the right one. A <b>red handle</b> means something on that spot is low. Trucks and the job site are listed as chips under the map.</p>
+    <ul>
+      <li>Tap a spot to list what is on it (top shelf to bottom). <b>Show all</b> clears it.</li>
+      <li><b>Search</b> finds a name, part number, code or note.</li>
+      <li>Category chips filter the list: <b>Low</b> shows everything at or below its minimum.</li>
+      <li><b>Photo</b> adds an item from a picture of its box (<a href="#help-photoadd">how</a>). <b>+ Item</b> adds one by hand.</li>
+      <li><b>Print QR labels</b> appears when a spot is selected (<a href="#help-labels">how</a>).</li>
+    </ul>
+    <section id="help-item"><h3>An item's page</h3>
+      <ul>
+        <li>The big number is the total in all places, with the <b>minimum</b> (reorder point) and <b>full</b> level. Below it is the split by storage spot and truck. The tag shows where it lives, including the <b>shelf level</b> (Top, 2nd, 3rd, 4th, Bottom), and any <b>notes</b> (for example spool lengths).</li>
+        <li>Set the quantity, pick <b>From or to</b> (storage or a truck) and the <b>Job</b>, then tap <b>Use</b> (take out), <b>Add stock</b> (put in) or <b>Set count</b> (fix the total after counting).</li>
+        <li><b>Move stock between the warehouse and trucks</b> loads a truck without using anything.</li>
+        <li><b>Find data sheet</b>, <b>Add photo</b>, <b>Add to reorder list</b>, <b>Edit details</b> (name, category, spot, shelf level, part number, min and full, vendor, cost, UPC, notes) and <b>Print a QR label</b>.</li>
+        <li><b>Recent activity</b> at the bottom shows who did what, how much, and for which job.</li>
+      </ul>
+    </section>
+    <section id="help-photoadd"><h3>Add an item from a photo</h3>
+      <ol>
+        <li>On Stock, tap <b>Photo</b> and photograph the side of the box with the most printing.</li>
+        <li>The app reads any barcode and Claude reads the printing. If it is already in inventory, tap <b>Open it to add stock</b> instead of making a duplicate.</li>
+        <li>A <b>New item</b> form opens, filled in. The last spot and shelf level you used are pre-selected.</li>
+        <li>If the UPC was not in the photo, tap <b>Photo the UPC</b> and photograph the barcode. A lookup only fills empty fields.</li>
+        <li>Check it, set on hand, min and full, then <b>Save</b>, or <b>Save and photo the next one</b> to keep going along a shelf.</li>
+      </ol>
+    </section>
+    <section id="help-labels"><h3>Print QR labels</h3>
+      <p>Items with a maker's UPC can be scanned by that barcode. For storage spots, and for items without a UPC, print QR labels on Avery address labels.</p>
+      <ol>
+        <li>Tap a spot on the map, then <b>Print QR labels</b> (or <b>Print a QR label</b> on one item).</li>
+        <li>Keep <b>Shelf label</b> ticked to get a label that opens the whole spot. Untick items you don't need.</li>
+        <li>Pick the sheet (Avery 5160/8160 or 5163), the starting label for a part-used sheet, and copies.</li>
+        <li>Tap <b>Make label PDF</b> and print at <b>100% / Actual size</b>, not "fit to page".</li>
+      </ol>
+      <p>Scanning a label with the Scan tab or the iPhone Camera opens that item or spot.</p>
+    </section>
+  </section>
+
+  <section id="help-tools"><h2 class="sect">Tools: check out, check in, NFC tags</h2>
+    <p>The Tools tab shows how many tools are out, available, out over a week (red), still need an NFC tag, or have a tracker, and lists who has what, oldest first.</p>
+    <ol>
+      <li>Open the tool: tap it, scan it in <b>Tool out/in</b> mode, or hold the top of the iPhone to its <b>NFC tag</b> (iPhone XS or newer, no app needed).</li>
+      <li>Pick who and the job, then <b>Check out</b>. To return it, tap <b>Check in</b>.</li>
+    </ol>
+    <p><b>Putting an NFC tag on a tool:</b> on the tool's page tap <b>Copy tag link</b> (Setup has <b>Copy all tool tag links</b>). In the free <b>NFC Tools</b> app choose Write, Add a record, URL, paste, then Write and hold the phone to an on-metal sticker. Stick it on and tap <b>Mark tag installed</b>. iPhones read tags in Safari but only an app can write them.</p>
+    <p><b>Trackers:</b> for costly tools, add an AirTag or Milwaukee ONE-KEY tracker in Edit details. This app shows the last check-out or check-in; use Find My or ONE-KEY for the live location.</p>
+  </section>
+
+  <section id="help-scan"><h2 class="sect">Scan: use stock, receive, tools</h2>
+    <ol>
+      <li>Choose the mode: <b>Use stock</b>, <b>Receive</b> or <b>Tool out/in</b>.</li>
+      <li>Tap <b>Scan with live camera</b> and point at the barcode or QR label, or take a photo, or type the code (UPC, SE1012, T-003) and tap <b>Find</b>.</li>
+      <li>Enter the quantity, pick from or to and the job, then tap <b>Use</b> (or <b>Add to stock</b>).</li>
+    </ol>
+    <p><b>Unknown code?</b> Link it to an item you stock, tap <b>Look up this UPC</b>, or <b>New item with this code</b>. If nothing reads, <b>Ask Claude what this is</b> tries to match the label in the photo.</p>
+  </section>
+
+  <section id="help-job"><h2 class="sect">Jobs: saved jobs, prints and status</h2>
+    <ul>
+      <li>Filter by status (Active, Budgeting, Quoted, Awarded, In progress, On hold, Complete, Lost), search, or tap <b>New job</b>.</li>
+      <li>A job holds its customer, address, quote amount, bid due and start dates, notes and a <b>history</b> of every change. Changing the status asks for an optional reason.</li>
+      <li><b>Prints:</b> set the revision (Rev 0, Rev 1, IFC…) and date, then <b>Upload prints</b> (PDFs or photos, up to 50 MB each). The newest revision is marked Current. Only staff can open them.</li>
+      <li><b>Count</b> on a print starts a <a href="#help-blueprint">blueprint takeoff</a>. Once counted it shows <b>Counted</b> and the date, and the button becomes <b>Open count</b>, which brings everything back without running Claude again.</li>
+      <li><b>Material checks:</b> each saved check has <b>PDF</b> and <b>Excel</b> (if made), <b>Pick list</b> and <b>Open</b>.</li>
+      <li><b>Pulled from stock for this job</b> lists everything used with this job's name, with cost.</li>
+      <li><b>Material trends and job pipeline</b> shows jobs and dollars by status, win rate, most-used materials, frequent shortages and items often asked for but not stocked.</li>
+    </ul>
+  </section>
+
+  <section id="help-check"><h2 class="sect">Check a job against stock</h2>
+    <ol>
+      <li>Under <b>Check a job</b>, pick the job (so the check is saved to it) or "Quick check (not saved)".</li>
+      <li>Choose <b>Material list</b> and paste or type one item per line with a quantity, or tap <b>Upload list or photo</b> (a text or CSV file, or a photo of a list). Or choose <a href="#help-blueprint">From a blueprint</a>.</li>
+      <li>Tap <b>Check against stock</b>. Each line shows In stock, Short or Not stocked, what is needed and what you have. Check the "from" text to confirm Claude matched the right item.</li>
+      <li><b>Add shortages to reorder list</b>, then make the <a href="#help-exports">PDF and Excel</a>, and open the <a href="#help-pick">pick list</a> from the job.</li>
+    </ol>
+    <section id="help-blueprint"><h3>From a blueprint (takeoff)</h3>
+      <ol>
+        <li>Tap <b>Add plan sheets</b> (PDF, screenshots or photos). Tap a thumbnail to leave a sheet out. Or tap <b>Count</b> on a print in the job.</li>
+        <li>Leave the <b>2023 NEC (Montana)</b> box ticked for a <a href="#help-code">code check</a>.</li>
+        <li>Tap <b>Count devices with Claude</b>. Check the counts against the plan and fix any that are off; you can also type counts.</li>
+        <li>Adjust <b>Assumptions for wire and fittings</b> if needed, then tap <b>Turn counts into materials and check stock</b>.</li>
+      </ol>
+      <p><b>Reopening:</b> a count saved to a job comes back exactly as saved (counts, sheets, code notes, wire assumptions, the check, Q&amp;A and risk) with a banner showing who counted it and when. <b>Re-run analysis</b> asks Claude to count again. If the prints change, upload the new revision and tap Count on it.</p>
+      <p class="hlpwarn">Wire and fittings are rules of thumb per device, not a measured takeoff. Home runs and panel feeders are not included.</p>
+    </section>
+    <section id="help-code"><h3>Code check and NEC summaries</h3>
+      <p>Findings are marked <b>Likely issue</b> or <b>Verify</b>. Tap an NEC section number for a plain-language summary and how it applies to the job. Summaries you open are included in the job PDF.</p>
+      <p class="hlpwarn">Advisory only. It can miss things and be wrong, the summaries are paraphrased (not official code text), and it does not replace plan review or the inspector.</p>
+    </section>
+    <section id="help-ask"><h3>Ask about this job and substitutes</h3>
+      <p>Below the results, type a question, or a direction like "use 20A receptacles instead of 15A", and tap <b>Ask</b>. Substitutes are marked on the list, in the PDF and Excel, and in the activity log. Everything is saved with the check.</p>
+      <p><b>🎤 Speak</b> lets you talk instead of type; tap <b>■ Stop</b>, check the words, then Ask. If the microphone is blocked, allow it in Settings or use the microphone key on the keyboard.</p>
+    </section>
+    <section id="help-exports"><h3>Job PDF and Excel</h3>
+      <ul>
+        <li><b>Job summary PDF</b>: the check, a risk assessment, substitutes, Q&amp;A and any NEC summaries opened.</li>
+        <li><b>Excel for quoting</b>: Summary with markup, Materials, To order, Risks, Takeoff, Code check, Substitutions, Review notes and Current inventory.</li>
+        <li>On a saved job, each file is kept with the check so anyone can reopen it: <b>Open saved PDF</b> (opens in a tab) and <b>Open saved Excel</b> (opens a viewer with a chip per tab; <b>Share or download</b> sends it to Excel or Files). <b>Make a new…</b> builds a fresh copy. A note warns when a file was made before later changes.</li>
+      </ul>
+    </section>
+  </section>
+
+  <section id="help-pick"><h2 class="sect">Pick list</h2>
+    <p>Open it from a saved check on the job. Lines are in walking order: the storage spots in the order shown on the Stock map, <b>top shelf to bottom</b> at each, then trucks and the job site. Items the shop doesn't stock are at the end under "buy for the job".</p>
+    <ul>
+      <li>The quantity is filled with what is still needed. Change it if you take less, then tap <b>✓ Took it</b>. Stock comes out and is logged to the job.</li>
+      <li>A short pick stays open showing how many are <b>still needed</b>. <b>Take more</b> later, or <b>Rest not needed</b> to close the line. <b>Undo</b> puts stock back.</li>
+      <li>Open shortages show on <a href="#help-reorder">Reorder</a> under <b>Still needed for jobs</b>.</li>
+    </ul>
+  </section>
+
+  <section id="help-reorder"><h2 class="sect">Reorder: building and sending orders</h2>
+    <ol>
+      <li>The list fills itself: everything at or below its minimum, plus items added from a job or an item page.</li>
+      <li>Pick the <b>Supplier</b>. Untick anything to leave off this order (ticks reset when the app reloads) and adjust quantities.</li>
+      <li><b>Order PDF with packing checklist</b> makes a purchase order with Ord/Recd boxes; <b>Copy order as text</b> is for email or text.</li>
+      <li>Tap <b>Ordered</b> on each line sent; it moves to <b>On order</b>. When it arrives, tap <b>Received</b>.</li>
+      <li><b>Still needed for jobs</b> lists pick-list shortages; <b>Add to order</b> puts one on the list.</li>
+    </ol>
+  </section>
+
+  <section id="help-setup"><h2 class="sect">Setup and data</h2>
+    <p>Tap the gear. <b>Labels and tags</b> (and <b>Copy all tool tag links</b>), <b>People</b>, <b>Other locations</b> (add a truck, job site or room), <b>Company details</b> and <b>Supplier contact</b> (printed on purchase orders), <b>Suppliers</b> (rename one on every item), <b>Recent activity</b>, <b>Face ID</b>, <b>My password</b>, and <b>Data</b> (copy all data, sign out).</p>
+  </section>
+
+  <section id="help-trouble"><h2 class="sect">Troubleshooting</h2>
+    <dl class="hlpfaq">
+      <dt>"Email rate limit exceeded" or no email</dt><dd>Use <b>Sign in with password</b>. Ask the office for one if needed.</dd>
+      <dt>"Not on the staff list"</dt><dd>Your sign-in email must match the staff list exactly. The office can fix it (<a href="#help-office">how</a>).</dd>
+      <dt>The email link opened Safari, not the Home Screen app</dt><dd>Normal on iPhone. Use your password or Face ID in the Home Screen app.</dd>
+      <dt>A barcode won't read</dt><dd>Get closer, flat on, in good light; or type the code; or try Ask Claude what this is.</dd>
+      <dt>A count is wrong</dt><dd>Count it, open the item and tap <b>Set count</b>.</dd>
+      <dt>"Claude is busy" or an AI step fails</dt><dd>Wait a minute and try again. Everything else keeps working.</dd>
+      <dt>🎤 Speak doesn't hear you</dt><dd>Allow the microphone for the site in Settings, or use the microphone key on the keyboard.</dd>
+      <dt>Labels don't line up</dt><dd>Print at 100% / Actual size on the matching Avery sheet.</dd>
+      <dt>An NFC tag doesn't open the tool</dt><dd>Hold the top edge of the iPhone to the tag with the screen on. Rewrite it with Copy tag link if needed.</dd>
+    </dl>
+  </section>
+
+  <section id="help-office"><h2 class="sect">For the office: people, backups, costs</h2>
+    <p><b>Add a person:</b> in Supabase, add their email in <b>lowercase</b> and name to the <code>staff</code> table, then in Authentication, Users, Add user, create them with a starting password and tick <b>Auto Confirm User</b>. Both steps are needed, with the same email. To remove someone, delete their staff row and their user.</p>
+    <p><b>Backups:</b> every Sunday night a GitHub Action copies all data, prints and saved job files to the <code>backups</code> branch. To run one now: GitHub, Actions, Weekly backup, Run workflow.</p>
+    <p><b>Services:</b> the app is hosted on Vercel, data and sign-in are in Supabase, AI features use the Anthropic API (Claude), and the code is on GitHub. Expected cost is about $50 to $100 a month. The full manual's appendix has the details and limitations.</p>
+    <p><a href="manual.pdf" target="_blank" rel="noopener">Open the full user manual (PDF)</a></p>
+  </section>
+  </div>
 </section>
 </main>
 
@@ -1551,14 +1760,14 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[da
 });
 
 /* ---------- Routing and events ---------- */
-const VIEWS=['stock','tools','scan','reorder','job','setup'];
+const VIEWS=['stock','tools','scan','reorder','job','setup','help'];
 function deep(){const h=location.hash.slice(1);return h.startsWith('item-')?byId(h.slice(5)):null}
-function view(){const h=location.hash.slice(1);if(h.startsWith('shelf-'))return 'stock';if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
+function view(){const h=location.hash.slice(1);if(h==='help'||h.startsWith('help-'))return 'help';if(h.startsWith('shelf-'))return 'stock';if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
 function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===v));
   if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();if(v==='job')renderJobs();badges();renderJobList();
   $('mode').textContent='Inventory · '+(shared?'shared, live':standalone&&sb?'signing in…':'saved on this device')}
 addEventListener('hashchange',()=>{render();scrollTo(0,0);openDeep()});
-function openDeep(){const h=location.hash.slice(1);if(h.startsWith('shelf-')){goShelf(decodeURIComponent(h.slice(6)));return}const x=deep();if(x)detail(x.id)}
+function openDeep(){const h=location.hash.slice(1);if(h.startsWith('help-')){const el=document.getElementById(h);if(el)el.scrollIntoView();return}if(h.startsWith('shelf-')){goShelf(decodeURIComponent(h.slice(6)));return}const x=deep();if(x)detail(x.id)}
 function goShelf(l){if(!S.locs.includes(l)){toast('Shelf '+l+' is not set up');return}F.loc=l;F.cat='';F.q='';if($('q'))$('q').value='';if(location.hash!=='#stock')location.hash='stock';else renderStock();setTimeout(()=>$('count')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}
 
 document.addEventListener('click',e=>{
@@ -1634,6 +1843,15 @@ document.addEventListener('change',e=>{if(e.target.id==='cs-pick'){F.cosup=e.tar
 $('rosup').onchange=e=>{F.sup=e.target.value;renderReorder()};
 $('rolist').addEventListener('change',e=>{const t=e.target;if(t.dataset.osel){t.checked?F.unsel.delete(t.dataset.osel):F.unsel.add(t.dataset.osel);renderReorder()}else if(t.id==='roall'){S.items.filter(needsOrder).filter(x=>(x.vendor||'No vendor set')===F.sup).forEach(x=>t.checked?F.unsel.delete(x.id):F.unsel.add(x.id));renderReorder()}});
 $('q').oninput=e=>{F.q=e.target.value;renderStock()};
+/* ---------- Help: opens at the topic for the current screen; search filters topics ---------- */
+const HELPFOR={stock:'stock',tools:'tools',scan:'scan',reorder:'reorder',job:'job',setup:'setup'};let helpFrom='';
+addEventListener('hashchange',e=>{const o=(e.oldURL.split('#')[1]||'stock');if(o!=='help'&&!o.startsWith('help-'))helpFrom='#'+o});
+$('helpbtn').onclick=()=>{const v=view();location.hash=v==='help'?'help':'help-'+(HELPFOR[v]||'start')};
+document.querySelectorAll('.hlp > section').forEach(s=>s.insertAdjacentHTML('beforeend','<a class="totop" href="#help">↑ Contents</a>'));
+$('hlpback').onclick=()=>{if(helpFrom){const f=helpFrom;helpFrom='';location.hash=f}else location.hash='stock'};
+$('hlpq').oninput=()=>{const q=$('hlpq').value.trim().toLowerCase();let any=false;
+  document.querySelectorAll('.hlp > section').forEach(s=>{const hit=!q||s.textContent.toLowerCase().includes(q);s.hidden=!hit;any=any||hit});
+  $('hlptoc').hidden=!!q;$('hlpnone').hidden=any||!q};
 $('codego').onclick=()=>{const v=$('code').value.trim();if(v)scanResult(v)};
 $('code').onkeydown=e=>{if(e.key==='Enter')$('codego').click()};
 $('cam').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('scanres').innerHTML='<div class="card">Reading the code…</div>';const code=await decode(f).catch(()=>null);scanResult(code,f);e.target.value=''};
