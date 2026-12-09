@@ -174,6 +174,12 @@ textarea{min-height:200px;resize:vertical;line-height:1.4}
 .form label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut);font-weight:600}
 .form .w{grid-column:1/-1}
 .countrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.btn.small{padding:6px 12px;font-size:14px;min-height:0}
+.pk{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.pk .ic{width:52px;height:52px}
+.pk.done{opacity:.55}
+.pkrow{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}.pkrow input{width:84px;font-size:20px;text-align:center;padding:8px}
+.pkbtn{min-width:110px;min-height:52px;font-size:18px}.pkok{display:inline-flex;align-items:center;gap:6px;color:#1a7f37;font-weight:700;font-size:17px}
+.pkshelf{position:sticky;top:-1px;background:var(--card);z-index:1;font:700 22px/1.2 'Barlow Condensed',sans-serif;padding:10px 0 4px;border-bottom:2px solid var(--ink);display:flex;justify-content:space-between;align-items:baseline}
+.pkbar{height:10px;background:var(--steel);border-radius:6px;overflow:hidden;margin:6px 0 2px}.pkbar i{display:block;height:100%;background:#1a7f37}
 .lblrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.lblrow input{width:22px;height:22px}
 .upcrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.form .upcrow label.btn{flex-direction:row;font-size:15px;color:var(--ink,inherit)}.upcrow .note{flex:1 1 180px}
 .hist{font-size:14px;border-top:1px solid var(--line);margin-top:8px}
@@ -274,6 +280,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
   <div class="btns" style="margin-top:10px"><button class="btn blue" id="orderpdf">Order PDF with packing checklist</button><button class="btn alt" id="copyorder">Copy order as text</button></div>
   <p class="note" id="romsg"></p>
   <div id="rolist"></div>
+  <div id="roshort"></div>
 </section>
 
 <section class="view" id="v-job">
@@ -563,7 +570,7 @@ function renderReorder(){
   let h=vendors.map(v=>{const rs=cur;return '<div class="vendor"><span>'+esc(v)+'</span><span class="note">'+nsel+' of '+rs.length+' item'+(rs.length>1?'s':'')+' selected</span></div><div class="allbar"><label><input type="checkbox" class="ock" id="roall"'+(nsel===rs.length?' checked':'')+'> Select all</label><span class="note">Uncheck to leave off this order</span></div>'+rs.map(x=>'<div class="orow ck'+(F.unsel.has(x.id)?' off':'')+'"><input type="checkbox" class="ock" data-osel="'+esc(x.id)+'"'+(F.unsel.has(x.id)?'':' checked')+' aria-label="Include '+esc(x.name)+'"><span><button class="nm" style="border:0;background:none;padding:0;text-align:left" data-open="'+esc(x.id)+'">'+esc(x.name)+'</button><div class="mt">'+esc(x.part)+' · have <b class="lowt">'+fmtQ(tot(x))+'</b> of min '+fmtQ(x.min)+(x.reorderQty?' · for a job':'')+'</div></span><input type="number" inputmode="decimal" min="0" id="rq-'+esc(x.id)+'" value="'+esc(keep['rq-'+x.id]??sug(x))+'" aria-label="Order quantity"><button class="btn sm" data-ordered="'+esc(x.id)+'">Ordered</button></div>').join('')}).join('');
   if(!need.length)h='<div class="empty">Nothing is low right now.</div>';
   if(on.length)h+='<h2 class="sect">On order</h2>'+on.map(x=>'<div class="orow ck"><span></span><span><div class="nm">'+esc(x.name)+'</div><div class="mt">'+fmtQ(x.onOrder)+' '+esc(x.unit)+' from '+esc(x.vendor||'vendor')+'</div></span><span></span><button class="btn sm blue" data-recv="'+esc(x.id)+'">Received</button></div>').join('');
-  $('rolist').innerHTML=h;const a=$('roall');if(a)a.indeterminate=nsel>0&&nsel<cur.length;
+  $('rolist').innerHTML=h;renderShorts();const a=$('roall');if(a)a.indeterminate=nsel>0&&nsel<cur.length;
 }
 const supLines=v=>S.items.filter(needsOrder).filter(x=>!F.unsel.has(x.id)).filter(x=>(x.vendor||'No vendor set')===v).map(x=>({it:x,q:parseFloat(($('rq-'+x.id)||{}).value)||Math.max(1,Math.ceil(x.par-tot(x)))}));
 function orderText(){const need=S.items.filter(needsOrder);const vs=[F.sup].filter(Boolean);
@@ -578,7 +585,7 @@ function qrSvg(text){try{if(!window.qrcode)return '';const q=qrcode(0,'M');q.add
 function detail(id){
   const x=byId(id);if(!x)return;const tool=x.kind==='tool';
   const hist=S.log.filter(l=>l.itemId===id).slice(0,8);
-  const actWord={move:'moved',use:'used',add:'added',out:'checked out',in:'checked in',adjust:'counted',order:'ordered',recv:'received'};
+  const actWord={move:'moved',use:'used',add:'added',out:'checked out',in:'checked in',adjust:'counted',order:'ordered',recv:'received',return:'put back'};
   const sheetUrl=x.sheet&&/^https:\/\//.test(x.sheet)?x.sheet:'https://www.google.com/search?q='+encodeURIComponent(x.mfr+' '+x.part+' spec sheet');
   let act;
   if(tool){
@@ -653,13 +660,13 @@ function change(id,act,n,job,from){
   const x=byId(id);if(!x)return;const before=tot(x);const y={...x,trucks:{...(x.trucks||{})}};
   const get=()=>from?(+y.trucks[from]||0):(+y.qty||0),set=v=>{if(from)y.trucks[from]=v;else y.qty=v};
   if(act==='use'){if(n>get()){toast('Only '+fmtQ(get())+' '+y.unit+' '+(from?'on '+from:'in the warehouse')+'. Pick where it came from.');return}set(get()-n)}
-  else if(act==='add'||act==='recv')set(get()+n);else if(act==='adjust')set(n);
+  else if(act==='add'||act==='recv'||act==='return')set(get()+n);else if(act==='adjust')set(n);
   if(from)try{localStorage.setItem('se-from',from)}catch(e){}
   if(act==='recv'){y.onOrder=0;y.reorderQty=0}
   if(job){lastJob=job;try{localStorage.setItem('se-job',job)}catch(e){}}
   put('items',y);log(y,act,n,job,from);
   if(act==='use'&&tot(y)<=y.min&&before>y.min)toast(y.name+' is now low and is on the reorder list');
-  else toast((act==='use'?'Used ':act==='adjust'?'Count set to ':'Added ')+fmtQ(n)+' '+y.unit+' · '+fmtQ(get())+' left '+(from?'on '+from:'in the warehouse'));
+  else toast((act==='use'?'Used ':act==='adjust'?'Count set to ':act==='return'?'Put back ':'Added ')+fmtQ(n)+' '+y.unit+' · '+fmtQ(get())+' left '+(from?'on '+from:'in the warehouse'));
   render();
 }
 async function setPhoto(id,file){
@@ -765,6 +772,42 @@ async function makeLabels(){
     const w=window.open(url,'_blank');if(!w)msg.insertAdjacentHTML('beforeend',' (Your browser blocked the pop-up; tap the link.)');
   }catch(e){msg.textContent='Could not make the PDF: '+(e?.message||e)}
 }
+
+/* ---------- Pick list: walk the loop A1→A10, cross over, B10→B1, then everything else ---------- */
+function walkRank(loc){const m=/^([AB])(\d+)$/.exec(loc||'');if(m){const n=+m[2];return m[1]==='A'?n:21-n}const i=S.locs.indexOf(loc);return 100+(i<0?999:i)}
+function pickLines(j,c){const by={};(c.lines||[]).forEach((l,i)=>{const it=l.id&&byId(l.id);const k=it?it.id:'x'+i;const u=by[k]||(by[k]={key:k,it,name:it?it.name:(l.name||l.text),unit:it?it.unit:(l.unit||''),need:0});u.need+=+l.qty||0});
+  const P=((j.picks||{})[c.id])||{};return Object.values(by).map(u=>({...u,p:P[u.key]||null})).sort((a,b)=>(!a.it)-(!b.it)||walkRank(a.it?.loc)-walkRank(b.it?.loc)||a.name.localeCompare(b.name))}
+function pickSummary(j,c){const P=(j.picks||{})[c.id];if(!P||!Object.keys(P).length)return '';const L=pickLines(j,c).filter(u=>u.it),done=L.filter(u=>u.p&&(u.p.took>=u.need||u.p.closed)).length,open=L.filter(u=>u.p&&!u.p.closed&&u.p.took>0&&u.p.took<u.need).length;return 'Picked '+done+' of '+L.length+(open?', '+open+' short':'')+' · '}
+let pickKey='';
+function pickSheet(key){pickKey=key;const [jid,cid]=key.split('|');const j=jobById(jid),c=(j?.checks||[]).find(x=>x.id===cid);if(!j||!c){toast('That check is gone');return}
+  const L=pickLines(j,c),st=L.filter(u=>u.it),done=st.filter(u=>u.p&&(u.p.took>=u.need||u.p.closed)).length;
+  let h='<h2 style="font-size:28px;margin:6px 0 0">Pick list</h2><p class="note" style="margin:2px 0 0">'+esc(j.name)+' · check from '+fmtD(c.at)+'. In walking order: up the A side (A1 to A10), across, back down the B side (B10 to B1), then the other spots.</p>'
+    +'<div class="pkbar"><i style="width:'+(st.length?Math.round(done/st.length*100):0)+'%"></i></div><p class="note" style="margin:0 0 6px">'+done+' of '+st.length+' picked</p>';
+  let last=null;
+  st.forEach(u=>{const loc=u.it.loc;if(loc!==last){last=loc;h+='<div class="pkshelf"><span>'+esc(loc)+'</span><span class="note" style="font:inherit;font-size:14px;font-weight:500">'+esc(SHELFNAME[loc]||'')+'</span></div>'}
+    const took=u.p?.took||0,rem=Math.max(0,u.need-took),full=took>=u.need,closed=u.p?.closed,have=+u.it.qty||0;
+    h+='<div class="pk'+(full||closed?' done':'')+'">'+icon(u.it)+'<div><div class="nm" style="font-weight:700;font-size:17px">'+esc(u.name)+'</div><div class="mt">Need <b>'+fmtQ(u.need)+' '+esc(u.unit)+'</b> · '+fmtQ(have)+' on the shelf'+(u.it.part?' · '+esc(u.it.part):'')+'</div>'
+      +(took?'<div class="mt">Took '+fmtQ(took)+(u.p.by?' · '+esc(u.p.by):'')+(rem&&!closed?' · <b style="color:var(--red)">'+fmtQ(rem)+' still needed</b>':'')+(closed&&rem?' · rest not needed':'')+'</div>':'')
+      +'<div class="pkrow">'+(full||closed?'<span class="pkok">✓ Picked</span>':'<input type="number" inputmode="decimal" min="0" step="any" id="pq-'+esc(u.key)+'" value="'+fmtQ(rem)+'" aria-label="Quantity taken"><span class="note">'+esc(u.unit)+'</span><button class="btn blue pkbtn" data-ptake="'+esc(u.key)+'">'+(took?'Take more':'✓ Took it')+'</button>')
+      +(took?'<button class="btn sm alt" data-pundo="'+esc(u.key)+'">Undo</button>':'')+(took&&rem&&!closed?'<button class="btn sm alt" data-pclose="'+esc(u.key)+'">Rest not needed</button>':'')+'</div></div></div>'});
+  const ns=L.filter(u=>!u.it);
+  if(ns.length)h+='<div class="pkshelf"><span>Not stocked</span><span class="note" style="font:inherit;font-size:14px;font-weight:500">buy for the job</span></div>'+ns.map(u=>'<div class="pk"><div class="ic">'+svgI('Misc')+'</div><div><div class="nm" style="font-weight:700">'+esc(u.name)+'</div><div class="mt">Need '+fmtQ(u.need)+' '+esc(u.unit)+'</div></div></div>').join('');
+  if(!L.length)h+='<p class="note">This check has no lines.</p>';
+  const y=$('pn')?.scrollTop||0,same=$('pn')?.dataset.pick===key;openSheet(h);$('pn').dataset.pick=key;if(same&&y)$('pn').scrollTop=y;
+}
+function pickRec(k,f){const [jid,cid]=pickKey.split('|');const j=jobById(jid);if(!j)return null;const P={...(j.picks||{})},C={...(P[cid]||{})};const nx=f(C[k]||{took:0});if(nx)C[k]=nx;else delete C[k];P[cid]=C;return {j,P,C}}
+function pickFind(k){const [jid,cid]=pickKey.split('|');const j=jobById(jid),c=(j?.checks||[]).find(x=>x.id===cid);return j&&c?{j,u:pickLines(j,c).find(u=>u.key===k)}:{}}
+function pickTake(k){const {j,u}=pickFind(k);if(!u||!u.it)return;const q=parseFloat(($('pq-'+k)||{}).value);if(!(q>0)){toast('Enter how many you took');return}
+  const it=byId(u.it.id);if(q>(+it.qty||0)){toast('The app shows only '+fmtQ(+it.qty||0)+' '+it.unit+' on '+it.loc+'. Enter what you actually took, or fix the count on the item first.');return}
+  change(it.id,'use',q,j.name,'');const r=pickRec(k,cur=>({took:(cur.took||0)+q,need:u.need,by:meName(),at:Date.now(),closed:false}));const took=r.C[k].took;
+  saveJob({...r.j,picks:r.P,history:[{at:Date.now(),by:meName(),what:'Picked '+fmtQ(q)+' '+it.unit+' '+it.name+(took<u.need?' ('+fmtQ(u.need-took)+' still needed)':'')},...(r.j.history||[])]});
+  toast(took<u.need?'Took '+fmtQ(q)+'. '+fmtQ(u.need-took)+' still needed, shown on Reorder':'Picked '+it.name);pickSheet(pickKey)}
+function pickUndo(k){const {j,u}=pickFind(k);if(!u||!u.p?.took)return;const it=byId(u.it.id);change(it.id,'return',u.p.took,j.name,'');const r=pickRec(k,()=>null);
+  saveJob({...r.j,picks:r.P,history:[{at:Date.now(),by:meName(),what:'Put back '+fmtQ(u.p.took)+' '+it.unit+' '+it.name+' (pick undone)'},...(r.j.history||[])]});pickSheet(pickKey)}
+function pickClose(k){const r=pickRec(k,cur=>({...cur,closed:true}));if(!r)return;saveJob({...r.j,picks:r.P});toast('Marked the rest as not needed');pickSheet(pickKey)}
+function openShorts(){const out=[];(S.jobs||[]).filter(jActive).forEach(j=>(j.checks||[]).forEach(c=>{if(!(j.picks||{})[c.id])return;pickLines(j,c).forEach(u=>{if(u.it&&u.p&&!u.p.closed&&u.p.took>0&&u.p.took<u.need)out.push({j,u,short:u.need-u.p.took})})}));return out}
+function renderShorts(){const el=$('roshort');if(!el)return;const L=openShorts();
+  el.innerHTML=L.length?'<div class="vendor" style="margin-top:18px"><span>Still needed for jobs</span><span class="note">'+L.length+' short from pick lists</span></div>'+L.map(o=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+esc(o.u.it.name)+'</div><div class="mt">'+esc(o.j.name)+' · short '+fmtQ(o.short)+' '+esc(o.u.it.unit)+' · '+fmtQ(tot(o.u.it))+' on hand'+(needsOrder(o.u.it)?' · on the order list':'')+'</div></span><button class="btn sm alt" data-shortord="'+esc(o.u.it.id)+'" data-q="'+o.short+'">Add to order</button></div>').join(''):''}
 
 /* ---------- Job check ---------- */
 const SAMPLEJOB=`Hansen basement finish (sample list)
@@ -1266,7 +1309,7 @@ function renderJobs(){const J=S.jobs||[];
 function renderTrends(){const J=S.jobs||[],since=Date.now()-90*day;
   const pipe=JST.map(s=>{const js=J.filter(j=>j.status===s);return {s,n:js.length,v:js.reduce((a,j)=>a+(+j.amount||0),0)}}).filter(x=>x.n);
   const won=J.filter(j=>['Awarded','In progress','Complete'].includes(j.status)).length,lost=J.filter(j=>j.status==='Lost').length;
-  const use={},ord={};S.log.filter(l=>l.ts>=since).forEach(l=>{const b=l.act==='use'?use:l.act==='order'?ord:null;if(!b)return;const u=b[l.itemId]||(b[l.itemId]={q:0,n:0,jobs:new Set(),name:l.item});u.q+=+l.qty||0;u.n++;if(l.job)u.jobs.add(l.job.toLowerCase())});
+  const use={},ord={};S.log.filter(l=>l.ts>=since).forEach(l=>{const b=l.act==='use'||l.act==='return'?use:l.act==='order'?ord:null;if(!b)return;const u=b[l.itemId]||(b[l.itemId]={q:0,n:0,jobs:new Set(),name:l.item});if(l.act==='return'){u.q-=+l.qty||0;return}u.q+=+l.qty||0;u.n++;if(l.job)u.jobs.add(l.job.toLowerCase())});
   const rows=o=>Object.entries(o).map(([id,u])=>({...u,it:byId(id)}));
   const topUse=rows(use).sort((a,b)=>b.q*(b.it?.cost||0)-a.q*(a.it?.cost||0)||b.q-a.q).slice(0,10);
   const topOrd=rows(ord).sort((a,b)=>b.n-a.n||b.q-a.q).slice(0,8);
@@ -1289,7 +1332,7 @@ function jobSheet(id){const j=id?jobById(id):null;const x=j||{name:'',status:'Bu
     +'<div class="form">'+f('name','Job name',{w:1,ph:'e.g. Hansen basement finish'})+'<label>Status<select id="jf-status">'+JST.map(s=>'<option'+(s===x.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label>'+f('amount','Quote amount ($)',{type:'number'})
     +f('customer','Customer or GC')+f('contact','Contact')+f('address','Job address',{w:1})+f('due','Bid due',{type:'date'})+f('start','Start date',{type:'date'})
     +'<label class="w">Notes<textarea id="jf-notes" style="min-height:70px">'+esc(x.notes||'')+'</textarea></label>'+(j?'<label class="w">Why the status changed (optional)<input id="jf-snote" placeholder="e.g. lost on price, owner paused"></label>':'')+'</div>'
-    +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-jsave="'+(j?esc(j.id):'')+'">'+(j?'Save changes':'Create job')+'</button>'+(j?'<button class="btn alt" data-jcheck="'+esc(j.id)+'">Run a material check</button>':'')+'</div>';
+    +'<div class="btns" style="margin-top:10px"><button class="btn blue" data-jsave="'+(j?esc(j.id):'')+'">'+(j?'Save changes':'Create job')+'</button>'+(j?'<button class="btn alt" data-jcheck="'+esc(j.id)+'">Run a material check</button>':'')+(j&&(j.checks||[]).length?'<button class="btn alt" data-pick="'+esc(j.id+'|'+j.checks[0].id)+'">Pick list</button>':'')+'</div>';
   if(j){
     const P=j.prints||[];const revs=[...new Set(P.map(p=>p.rev))];
     h+='<h2 class="sect">Prints</h2><div class="form"><label>Revision<input id="jp-rev" value="'+esc(nextRev(j))+'" placeholder="e.g. Rev 2, IFC, Bid set"></label><label>Revision date<input id="jp-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label><label class="w">What changed (optional)<input id="jp-note" placeholder="e.g. added kitchen island circuits"></label></div>'
@@ -1297,8 +1340,8 @@ function jobSheet(id){const j=id?jobById(id):null;const x=j||{name:'',status:'Bu
       +revs.map((r,ri)=>{const ps=P.filter(p=>p.rev===r);return '<div class="vendor"><span>'+esc(r)+(ri===0?' <span class="tag blue" style="font-family:inherit">Current</span>':'')+'</span><span class="note">'+esc(ps[0].date?fmtD(ps[0].date+'T12:00'):fmtD(ps[0].at))+'</span></div>'+(ps[0].note?'<p class="note" style="margin:0 0 4px">'+esc(ps[0].note)+'</p>':'')
         +ps.map(p=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><div class="nm" style="word-break:break-word">'+esc(p.name)+'</div><div class="mt">'+fmtSize(p.size||0)+' · '+esc(p.by||'')+' · '+fmtD(p.at)+'</div></span><button class="btn sm alt" data-popen="'+esc(j.id+'|'+p.id)+'">Open</button><button class="btn sm" data-pcheck="'+esc(j.id+'|'+p.id)+'">Count</button></div>').join('')}).join('');
     const C=j.checks||[];
-    h+='<h2 class="sect">Material checks</h2>'+(C.length?C.map(c=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+fmtD(c.at)+' · '+(c.source==='blueprint'?'From the prints':'Material list')+'</div><div class="mt">'+(c.lines||[]).length+' lines · '+c.short+' short · '+c.none+' not stocked'+(c.cost?' · est. $'+Math.round(c.cost).toLocaleString():'')+(c.by?' · '+esc(c.by):'')+((c.lines||[]).some(l=>l.sub)?' · has substitutes':'')+'</div></span><button class="btn sm alt" data-copen="'+esc(j.id+'|'+c.id)+'">Open</button></div>').join(''):'<p class="note">No checks yet. Tap Run a material check, or Count on a print.</p>');
-    const names=jNames(j);const pulled={};S.log.filter(l=>l.act==='use'&&l.job&&names.includes(l.job.toLowerCase())).forEach(l=>{const u=pulled[l.itemId]||(pulled[l.itemId]={q:0,name:l.item,it:byId(l.itemId)});u.q+=+l.qty||0});
+    h+='<h2 class="sect">Material checks</h2>'+(C.length?C.map(c=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+fmtD(c.at)+' · '+(c.source==='blueprint'?'From the prints':'Material list')+'</div><div class="mt">'+pickSummary(j,c)+(c.lines||[]).length+' lines · '+c.short+' short · '+c.none+' not stocked'+(c.cost?' · est. $'+Math.round(c.cost).toLocaleString():'')+(c.by?' · '+esc(c.by):'')+((c.lines||[]).some(l=>l.sub)?' · has substitutes':'')+'</div></span><span class="btns" style="gap:6px;flex-wrap:nowrap;margin:0"><button class="btn sm" data-pick="'+esc(j.id+'|'+c.id)+'">Pick list</button><button class="btn sm alt" data-copen="'+esc(j.id+'|'+c.id)+'">Open</button></span></div>').join(''):'<p class="note">No checks yet. Tap Run a material check, or Count on a print.</p>');
+    const names=jNames(j);const pulled={};S.log.filter(l=>(l.act==='use'||l.act==='return')&&l.job&&names.includes(l.job.toLowerCase())).forEach(l=>{const u=pulled[l.itemId]||(pulled[l.itemId]={q:0,name:l.item,it:byId(l.itemId)});u.q+=(l.act==='return'?-1:1)*(+l.qty||0)});for(const k in pulled)if(pulled[k].q<=0)delete pulled[k];
     const pv=Object.values(pulled).sort((a,b)=>b.q*(b.it?.cost||0)-a.q*(a.it?.cost||0));const ptot=pv.reduce((a,u)=>a+u.q*(u.it?.cost||0),0);
     h+='<h2 class="sect">Pulled from stock for this job</h2>'+(pv.length?'<table class="tbl"><tr><th>Material</th><th class="r">Qty</th><th class="r">Cost</th></tr>'+pv.map(u=>'<tr><td>'+esc(u.name)+'</td><td class="r">'+fmtQ(u.q)+' '+esc(u.it?.unit||'')+'</td><td class="r">'+(u.it?.cost?money(u.q*u.it.cost):'')+'</td></tr>').join('')+'<tr><td><b>Total</b></td><td></td><td class="r"><b>'+money(ptot)+'</b></td></tr></table>':'<p class="note">Nothing yet. When someone uses material from stock, they pick this job in the Job box.</p>');
     h+='<h2 class="sect">History</h2><div class="hist">'+(j.history||[]).map(e=>'<div><span>'+esc(e.what)+(e.by?' · '+esc(e.by):'')+'</span><span>'+fmtD(e.at)+'</span></div>').join('')+'</div>'
@@ -1391,6 +1434,11 @@ document.addEventListener('click',e=>{
   if(d.go){location.hash=d.go;return}
   if(t.matches('[data-labels]')){labelSheet(d.labels,d.only||'');return}
   if(t.id==='lblgo'){makeLabels();return}
+  if(d.pick){pickSheet(d.pick);return}
+  if(d.ptake){pickTake(d.ptake);return}
+  if(d.pundo){pickUndo(d.pundo);return}
+  if(d.pclose){pickClose(d.pclose);return}
+  if(d.shortord){const x=byId(d.shortord);if(x){put('items',{...x,reorderQty:Math.max(+x.reorderQty||0,Math.ceil(+d.q||1))});render();toast(x.name+' added to the reorder list')}return}
   if('shelf' in d){F.loc=F.loc===d.shelf?'':d.shelf;if(!d.shelf)F.loc='';renderStock();if(F.loc&&innerWidth<900)$('q').scrollIntoView({behavior:'smooth'});return}
   if('cat' in d){F.cat=d.cat;renderStock();return}
   if(d.open)return detail(d.open);
