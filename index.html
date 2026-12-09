@@ -296,6 +296,7 @@ summary{font-weight:600;cursor:pointer;min-height:32px}
   <div class="form" style="margin-bottom:10px"><label class="w">Job<select id="jobpick"><option value="">Quick check (not saved)</option></select></label><label class="w" id="jobnamel">Name for this check<input id="jobname" placeholder="e.g. Hansen basement finish"></label></div>
   <div class="seg" id="jseg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button data-jmode="list" class="on">Material list</button><button data-jmode="plan">From a blueprint</button></div>
   <div id="jm-plan" hidden>
+    <div id="plansaved"></div>
     <label class="scanbox" for="planfile" style="min-height:150px">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 4h13l5 5v11H3z"/><path d="M16 4v5h5M7 13h4v4H7zM14 13h3M14 16h3M7 9h5"/></svg>
       <b class="cond" style="font-size:22px">Add plan sheets</b>
@@ -850,7 +851,7 @@ const lineName=r=>r.it?r.it.name:r.text;
 function showJob(lines,src='list'){const job=jobName(src);
   const R=lines.map(evalLine);
   R.sort((a,b)=>['short','none','tight','ok'].indexOf(a.st)-['short','none','tight','ok'].indexOf(b.st));
-  lastRes={job:job||'Job',R,when:new Date(),who:pname($('who').value),source:src,eng:$('jobeng').textContent,counts:{...counts},risk:null,qa:[]};lastRes.code=lastRes.source==='blueprint'?[...codeFindings]:[];
+  lastRes={job:job||'Job',R,when:new Date(),who:pname($('who').value),source:src,eng:$('jobeng').textContent,counts:{...counts},risk:null,qa:[]};lastRes.code=lastRes.source==='blueprint'?[...codeFindings]:[];if(src==='blueprint'){lastRes.takeoffId=planSrc.takeoffId||'';lastRes.assume=readAssume()}else lastRes.input=$('jobtext').value;
   if(curJob&&jobById(curJob)){lastRes.jobId=curJob;lastRes.checkId=uid('c')}
   renderJob();
 }
@@ -871,8 +872,9 @@ function renderJob(){const L=lastRes;if(!L)return;const R=L.R,job=L.job;
   if($('addshort'))$('addshort').onclick=()=>{R.filter(r=>r.st==='short').forEach(r=>{const x={...r.it,reorderQty:Math.ceil(r.qty-r.have+r.it.min)};put('items',x)});render();toast('Shortages added to the reorder list for '+(job||'this job'))};
   if($('jqgo'))$('jqgo').onclick=()=>askJob($('jqgo'));
   if($('savetojob'))$('savetojob').onclick=saveToJobSheet;
-  const sig=JSON.stringify([R.map(r=>r.sub?r.sub.at:0),L.qa.length,!!L.risk]);if(L.jobId&&sig!==L.sig){L.sig=sig;saveCheck(L)}
+  const sig=sigOf(L);if(L.jobId&&sig!==L.sig){L.sig=sig;saveCheck(L)}
 }
+const sigOf=L=>JSON.stringify([L.R.map(r=>r.sub?r.sub.at:0),L.qa.length,!!L.risk]);
 function setSub(i,nl,reason){const L=lastRes,r=L.R[i];const orig=r.sub?r.sub.orig:{text:r.text,qty:r.qty,id:r.it?r.it.id:null,note:r.note||''};const from=r.sub?r.sub.from:fmtQ(r.qty)+' '+(r.it?r.it.unit+' ':'')+lineName(r);
   const n=evalLine({text:r.text,qty:nl.qty,id:nl.id||null,note:r.note||''});if(!n.it&&nl.text)n.text=nl.text;
   n.sub={from,reason:reason||'',by:pname($('who').value),at:Date.now(),orig};L.R[i]=n;L.risk=null;
@@ -894,7 +896,35 @@ const DEV=[
  ['Other',[['smoke','Smoke or smoke/CO alarm'],['data','Data or TV outlet']]],
  ['Panel breakers',[['b15','15A 1-pole breaker'],['b15a','15A AFCI breaker'],['b20','20A 1-pole breaker'],['b20a','20A AFCI breaker'],['b30','30A 2-pole breaker'],['b50','40 or 50A 2-pole breaker']]]];
 const DEVKEYS=DEV.flatMap(g=>g[1].map(d=>d[0]));
-let planImgs=[],counts={};
+let planImgs=[],counts={},planSrc={jid:'',printIds:[],takeoffId:''},planMeta=null;
+/* Saved takeoffs: each Claude count of a job's prints is kept on the job (j.takeoffs) so reopening it needs no new Claude run */
+const ASSUME=['rec','sw','lt','waste','recw','nuts'];
+const readAssume=()=>Object.fromEntries(ASSUME.map(k=>[k,$('a-'+k).value]));
+const setAssume=a=>{if(a)ASSUME.forEach(k=>{if(a[k]!=null&&$('a-'+k))$('a-'+k).value=a[k]})};
+function renderPlanRooms(m){const rooms=m?.rooms||[],notes=m?.notes||[],sh=m?.sheetsUsed||[];
+  $('planrooms').innerHTML=(rooms.length||notes.length)?'<details open><summary>What Claude saw</summary>'+(sh.length?'<p class="note">Sheets used: '+sh.map(esc).join(', ')+'</p>':'')+'<div class="hist">'+rooms.map(x=>'<div><span><b>'+esc(x.room)+'</b></span><span>'+esc(x.summary)+'</span></div>').join('')+'</div>'+(notes.length?'<ul class="note">'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'')+'</details>':''}
+function resetPlan(){planImgs=[];counts={};codeFindings=[];planMeta=null;planSrc={jid:'',printIds:[],takeoffId:''};renderDev();renderCode();renderSheets();$('planrooms').innerHTML='';$('plansaved').innerHTML=''}
+function keepTakeoff(jid,fresh){const j=jobById(jid);if(!j)return null;const old=fresh||planSrc.jid!==jid?null:(j.takeoffs||[]).find(t=>t.id===planSrc.takeoffId);
+  const t=JSON.parse(JSON.stringify({id:old?old.id:uid('t'),at:old?old.at:Date.now(),by:old?old.by:meName(),edited:old?Date.now():0,printIds:planSrc.printIds||[],files:[...new Set(planImgs.map(p=>p.file).filter(Boolean))],sheets:planImgs.map(p=>({name:p.name,on:p.on})),counts,code:codeFindings,assume:readAssume(),...(planMeta||{})}));
+  if(old&&!planImgs.length){t.printIds=old.printIds||[];t.files=old.files||[];t.sheets=old.sheets||[]}
+  const n=Object.values(counts).reduce((a,b)=>a+(+b||0),0);
+  if(!saveJob({...j,takeoffs:[t,...(j.takeoffs||[]).filter(x=>x.id!==t.id)].slice(0,12),history:old?j.history:[{at:Date.now(),by:meName(),what:'Prints counted'+(planMeta?' by Claude':' by hand')+': '+n+' devices and breakers'+(t.files.length?' ('+t.files.join(', ')+')':'')+(codeFindings.length?', '+codeFindings.length+' code notes':'')},...(j.history||[])]}))return null;
+  planSrc={jid,printIds:t.printIds,takeoffId:t.id};return t}
+let keepT=0;function keepTakeoffSoon(){if(!planSrc.takeoffId||!jobById(planSrc.jid))return;clearTimeout(keepT);keepT=setTimeout(()=>keepTakeoff(planSrc.jid,false),1500)}
+function setJobMode(plan){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',(b.dataset.jmode==='plan')===plan));$('jm-plan').hidden=!plan;$('jm-list').hidden=plan;$('jm-list2').hidden=plan}
+function restorePlan(j,t){setJobMode(true);planImgs=[];renderSheets();planSrc={jid:j.id,printIds:t.printIds||[],takeoffId:t.id||''};
+  counts={...(t.counts||{})};codeFindings=JSON.parse(JSON.stringify(t.code||[]));planMeta=t.rooms||t.notes?{rooms:t.rooms||[],notes:t.notes||[],sheetsUsed:t.sheetsUsed||[],confidence:t.confidence||'',failed:t.failed||0}:null;
+  setAssume(t.assume);renderDev();renderCode();renderPlanRooms(planMeta);
+  const revs=[...new Set((t.printIds||[]).map(id=>(j.prints||[]).find(p=>p.id===id)?.rev).filter(Boolean))],sh=t.sheets||[];
+  $('plansaved').innerHTML='<div class="banner"><b>Saved count</b> from '+fmtD(t.at)+(t.by?' by '+esc(t.by):'')+[revs.join(', '),(t.files||[]).join(', '),sh.length&&sh.filter(x=>x.on).length+' of '+sh.length+' sheets'].filter(Boolean).map(x=>' · '+esc(x)).join('')+'. Counts, code notes and what Claude saw are as they were saved, so nothing was re-run. If the prints changed, upload the new revision on the job and tap Count on it, or re-run this one.<div class="btns" style="margin-top:8px"><button class="btn sm alt" id="planrerun">Re-run analysis</button></div></div>';
+  $('planmsg').textContent=''}
+async function rerunPlan(btn){const j=jobById(planSrc.jid),t=(j?.takeoffs||[]).find(x=>x.id===planSrc.takeoffId);
+  if(!planImgs.length){const ps=(t?.printIds||[]).map(id=>(j?.prints||[]).find(p=>p.id===id)).filter(Boolean);
+    if(!ps.length){$('plansaved').innerHTML='';toast('Add the plan sheets above, then tap Count devices with Claude');return}
+    btn.disabled=true;btn.textContent='Loading the prints…';
+    for(const p of ps){try{const b=await printBlob(p);await addPlanFiles([new File([b],p.name,{type:p.type||b.type||''})])}catch(e){btn.disabled=false;btn.textContent='Re-run analysis';toast('Could not load '+p.name+': '+(e?.message||'error'));return}}
+    if(t?.sheets?.length===planImgs.length)planImgs.forEach((p,i)=>p.on=t.sheets[i].on);renderSheets()}
+  clearJob();await countPlan()}
 function renderDev(){
   $('devtable').innerHTML=DEV.map(g=>'<div class="devh">'+g[0]+'</div>'+g[1].map(([k,l])=>'<div class="dev'+(counts[k]?' has':'')+'"><span class="nm">'+l+'</span><input type="number" inputmode="numeric" min="0" id="dv-'+k+'" data-dev="'+k+'" value="'+(counts[k]||0)+'" aria-label="'+l+'"></div>').join('')).join('');
 }
@@ -921,7 +951,7 @@ async function countPlan(){
   const imgs=planImgs.filter(p=>p.on);
   if(!imgs.length){toast('Add the plan sheets first');return}
   if(!sample){$('planmsg').textContent='Reading a blueprint needs Claude, which is only available when this app is opened in Claude. You can still type the counts below.';return}
-  $('plango').disabled=true;
+  $('plango').disabled=true;$('plansaved').innerHTML='';
   const keys=DEV.flatMap(g=>g[1]).map(([k,l])=>k+' = '+l).join('\n');
   const rooms=[],notes=[],sh=[],conf=[];counts={};codeFindings=[];let failed=0;const chk=$('codechk').checked;
   const CODEI='\nAlso do a first-pass electrical code review of this sheet against the 2023 National Electrical Code (NFPA 70), which Montana enforces with state amendments (ARM 24.301). Typical residential checks: GFCI locations (210.8), AFCI coverage (210.12, noting Montana may amend it), receptacle spacing and countertop and required outlets (210.52), bathroom, laundry and small-appliance circuits (210.11), tamper-resistant receptacles (406.12), smoke and CO alarms, lighting outlets and switching (210.70), panel working clearance (110.26), and anything clearly off for its occupancy. Report only what this sheet shows or clearly omits; mark each as "likely issue" or "verify". Cite the NEC section. Do not claim the plan passes.';
@@ -936,7 +966,8 @@ async function countPlan(){
     }
     const r={confidence:conf.includes('low')?'low':conf.includes('medium')?'medium':conf[0]};
     $('planmsg').textContent='Claude counted '+Object.values(counts).reduce((a,b)=>a+b,0)+' devices and breakers'+(r.confidence?' (lowest confidence: '+r.confidence+')':'')+(failed?'. '+failed+' sheet'+(failed>1?'s':'')+' could not be read':'')+'. Check the counts below before ordering.';
-    $('planrooms').innerHTML=(rooms.length||notes.length)?'<details open><summary>What Claude saw</summary>'+(sh.length?'<p class="note">Sheets used: '+sh.map(esc).join(', ')+'</p>':'')+'<div class="hist">'+rooms.map(x=>'<div><span><b>'+esc(x.room)+'</b></span><span>'+esc(x.summary)+'</span></div>').join('')+'</div>'+(notes.length?'<ul class="note">'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'')+'</details>':'';
+    planMeta={rooms,notes,sheetsUsed:sh,confidence:r.confidence||'',failed};renderPlanRooms(planMeta);
+    if(failed<imgs.length&&curJob&&jobById(curJob)&&keepTakeoff(curJob,true))$('planmsg').textContent+=' Saved to '+jobById(curJob).name+', so reopening it will not re-run Claude.';
   }catch(e){$('planmsg').textContent='Claude could not read the sheets ('+(e?.message||e?.code||'error')+'). Try fewer or clearer sheets.'}
   $('plango').disabled=false;
 }
@@ -948,10 +979,11 @@ async function necPopup(sec,fi){const f=codeFindings[fi]||{};const base=String(s
   const foot='<p class="note" style="margin-top:14px">Plain-language summary by Claude, not the official code text. Check the code book or the inspector before relying on it. <a href="'+NEC_URL+'" target="_blank" rel="noopener">NFPA 70 at nfpa.org</a>.</p>';
   const show=d=>openSheet(head+(f.finding?'<p class="note"><b>Finding:</b> '+esc(f.finding)+'</p>':'')+(d.title?'<h3 style="margin:10px 0 4px">'+esc(d.title)+'</h3>':'')+'<p style="white-space:pre-wrap;margin:6px 0">'+esc(d.summary||'')+'</p>'+(Array.isArray(d.key_points)&&d.key_points.length?'<ul style="margin:6px 0 6px 18px;padding:0">'+d.key_points.map(k=>'<li style="margin:3px 0">'+esc(k)+'</li>').join('')+'</ul>':'')+(d.applies?'<p><b>On this job:</b> '+esc(d.applies)+'</p>':'')+(d.montana?'<p><b>Montana:</b> '+esc(d.montana)+'</p>':'')+foot);
   if(!sample){openSheet(head+'<p>Summaries need Claude, which runs on the live app.</p>'+foot);return}
-  const key=base+'|'+(f.finding||'');if(NECC[key]){show(NECC[key]);return}
+  if(f.necD){show(f.necD);return}const key=base+'|'+(f.finding||'');if(NECC[key]){show(NECC[key]);return}
   openSheet(head+'<p class="note">Looking up NEC '+esc(base)+'…</p>');
   try{const d=await sample.json('An electrician in Montana tapped NEC section '+base+' (2023 NFPA 70, which Montana enforces with state amendments in ARM 24.301). Explain what that section requires in plain English, as a senior electrician would. Paraphrase; do not quote the code text verbatim. Name the section heading. If the reference is a subsection (for example 210.8(A)(6)), focus on that subsection and briefly mention the parent rule.'+(f.finding?' It was cited for this plan finding: "'+f.finding+'"'+(f.where?' at '+f.where:'')+'. Say briefly how it applies.':'')+' If Montana has amended this section, or you are not sure, say so in "montana"; otherwise leave it empty. If you are unsure what the section says, say that plainly rather than guessing.\nReturn only JSON: {"title":"section heading","summary":"2-4 sentences","key_points":["short bullet",...],"applies":"how it applies to the finding, or empty","montana":"amendment note or empty"}',{effort:'medium'});
-    NECC[key]=d;if(codeFindings[fi])codeFindings[fi].necSum=(d.title?d.title+': ':'')+(d.summary||'');if(lastRes&&lastRes.code&&lastRes.code[fi]&&lastRes.code[fi].finding===f.finding)lastRes.code[fi].necSum=codeFindings[fi].necSum;
+    NECC[key]=d;if(codeFindings[fi])codeFindings[fi].necSum=(d.title?d.title+': ':'')+(d.summary||'');if(codeFindings[fi])codeFindings[fi].necD=d;const lc=lastRes?.code?.find(x=>x.finding===f.finding&&x.nec===f.nec);if(lc){lc.necSum=codeFindings[fi].necSum;lc.necD=d}
+    if(planSrc.takeoffId)keepTakeoff(planSrc.jid,false);if(lc&&lastRes.jobId&&jobById(lastRes.jobId))saveCheck(lastRes);
     if($('pn').innerHTML.includes('Looking up NEC '+esc(base)))show(d)}
   catch(e){openSheet(head+'<p>Could not get a summary right now ('+esc(e?.message||'error')+').</p>'+foot)}}
 function buildFromCounts(){
@@ -978,11 +1010,12 @@ function buildFromCounts(){
   const lines=[...out.values()].map(o=>({...o,qty:Math.ceil(o.qty)}));
   if(!lines.length){toast('Add some counts first');return}
   $('jobeng').textContent='Built from the device counts with the assumptions above. Wire is a rough estimate.';
+  if(curJob&&jobById(curJob))keepTakeoff(curJob,planSrc.jid!==curJob||!planSrc.takeoffId);
   showJob(lines,'blueprint');$('jobout').scrollIntoView({behavior:'smooth'});
 }
-$('planfile').onchange=async e=>{await addPlanFiles([...e.target.files]);e.target.value=''};
+$('planfile').onchange=async e=>{if(planSrc.takeoffId&&!planImgs.length)resetPlan();else if(planSrc.takeoffId)planSrc.takeoffId='';$('plansaved').innerHTML='';await addPlanFiles([...e.target.files]);e.target.value=''};
 $('plango').onclick=countPlan;$('buildlist').onclick=buildFromCounts;
-document.addEventListener('input',e=>{const k=e.target.dataset?.dev;if(k){counts[k]=parseFloat(e.target.value)||0;e.target.parentNode.classList.toggle('has',counts[k]>0)}});
+document.addEventListener('input',e=>{const k=e.target.dataset?.dev;if(k){counts[k]=parseFloat(e.target.value)||0;e.target.parentNode.classList.toggle('has',counts[k]>0);keepTakeoffSoon()}if(e.target.id&&e.target.id.startsWith('a-'))keepTakeoffSoon()});
 renderDev();
 
 
@@ -1120,12 +1153,13 @@ function ruleRisks(L){const r=[],sh=L.R.filter(x=>x.st==='short'),no=L.R.filter(
   const li=(L.code||[]).filter(f=>f.severity==='likely issue');if(li.length)r.push({risk:li.length+' likely code issue'+(li.length>1?'s':'')+' on the plan, e.g. '+li[0].finding,severity:'high',mitigation:'Resolve with the designer or owner before rough-in; confirm with the inspector.'});
   if(L.source==='blueprint')r.push({risk:'Quantities come from a blueprint takeoff with rule-of-thumb wire lengths',severity:'medium',mitigation:'Have the lead walk the plan and confirm device counts and home runs before ordering.'});
   return {overall:sh.length?'high':no.length||L.source==='blueprint'?'medium':'low',summary:'Based on current stock: '+L.R.filter(x=>x.st==='ok'||x.st==='tight').length+' of '+L.R.length+' lines are covered.',risks:r};}
+function keepRisk(L){if(L.jobId&&L.checkId&&jobById(L.jobId)){saveCheck(L);L.sig=sigOf(L)}}
 async function riskFor(L){
   if(L.risk)return L.risk;
   if(sample){try{const rows=L.R.map(x=>({line:x.text,item:x.it?x.it.name:null,need:x.qty,unit:x.it?x.it.unit:'',have_total:x.it?x.have:0,warehouse:x.it?x.it.qty:0,min_level:x.it?x.it.min:null,on_order:x.it?x.it.onOrder||0:0,status:STL[x.st],note:x.note||'',substitute_for:x.sub?x.sub.from+(x.sub.reason?' ('+x.sub.reason+')':''):null}));
     const r=await sample.json('You are an estimator at an electrical contractor reviewing a job before it starts. Job: '+L.job+'. Quantities came from '+(L.source==='blueprint'?'a blueprint takeoff using rule-of-thumb wire lengths':'a material list')+'. Stock check results (JSON): '+JSON.stringify(rows)+(L.code.length?'\nCode-check findings from the plan review (2023 NEC as adopted in Montana, advisory): '+JSON.stringify(L.code.map(f=>({finding:f.finding,severity:f.severity,nec:f.nec})))+'. Include the most important ones as risks.':'')+'\nWrite a short risk assessment for the job folder. Base every risk on this data. You may add general electrical-trade points worth confirming (for example AFCI/GFCI requirements under the locally adopted code, supply lead times on breakers, owner-supplied fixtures), phrased as things to confirm, not facts about this job. At most 6 risks, most serious first. Return only JSON: {"overall":"low"|"medium"|"high","summary":"2-3 plain sentences","risks":[{"risk":"short","severity":"high"|"medium"|"low","mitigation":"short action"}]}',{modelTier:'default'});
-    if(r&&Array.isArray(r.risks)){L.risk={...r,by:'Claude'};return L.risk}}catch(e){}}
-  L.risk={...ruleRisks(L),by:'rules'};return L.risk;
+    if(r&&Array.isArray(r.risks)){L.risk={...r,by:'Claude'};keepRisk(L);return L.risk}}catch(e){}}
+  L.risk={...ruleRisks(L),by:'rules'};keepRisk(L);return L.risk;
 }
 async function deliver(blob,name,btn,m){
   const msg=m||$('exportmsg');
@@ -1338,7 +1372,7 @@ function jobSheet(id){const j=id?jobById(id):null;const x=j||{name:'',status:'Bu
     h+='<h2 class="sect">Prints</h2><div class="form"><label>Revision<input id="jp-rev" value="'+esc(nextRev(j))+'" placeholder="e.g. Rev 2, IFC, Bid set"></label><label>Revision date<input id="jp-date" type="date" value="'+new Date().toISOString().slice(0,10)+'"></label><label class="w">What changed (optional)<input id="jp-note" placeholder="e.g. added kitchen island circuits"></label></div>'
       +'<div class="btns" style="margin-top:8px"><label class="btn blue" for="jp-file">Upload prints</label><input type="file" id="jp-file" data-jid="'+esc(j.id)+'" accept="application/pdf,.pdf,image/*" multiple hidden></div><p class="note" id="jp-msg">PDFs or photos. Each upload is filed under the revision above.</p>'
       +revs.map((r,ri)=>{const ps=P.filter(p=>p.rev===r);return '<div class="vendor"><span>'+esc(r)+(ri===0?' <span class="tag blue" style="font-family:inherit">Current</span>':'')+'</span><span class="note">'+esc(ps[0].date?fmtD(ps[0].date+'T12:00'):fmtD(ps[0].at))+'</span></div>'+(ps[0].note?'<p class="note" style="margin:0 0 4px">'+esc(ps[0].note)+'</p>':'')
-        +ps.map(p=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><div class="nm" style="word-break:break-word">'+esc(p.name)+'</div><div class="mt">'+fmtSize(p.size||0)+' · '+esc(p.by||'')+' · '+fmtD(p.at)+'</div></span><button class="btn sm alt" data-popen="'+esc(j.id+'|'+p.id)+'">Open</button><button class="btn sm" data-pcheck="'+esc(j.id+'|'+p.id)+'">Count</button></div>').join('')}).join('');
+        +ps.map(p=>{const t=(j.takeoffs||[]).find(x=>(x.printIds||[]).includes(p.id));return '<div class="orow" style="grid-template-columns:minmax(0,1fr) auto auto"><span><div class="nm" style="word-break:break-word">'+esc(p.name)+'</div><div class="mt">'+fmtSize(p.size||0)+' · '+esc(p.by||'')+' · '+fmtD(p.at)+(t?' · <b>Counted '+fmtD(t.at)+'</b>':'')+'</div></span><button class="btn sm alt" data-popen="'+esc(j.id+'|'+p.id)+'">Open</button><button class="btn sm" data-pcheck="'+esc(j.id+'|'+p.id)+'">'+(t?'Open count':'Count')+'</button></div>'}).join('')}).join('');
     const C=j.checks||[];
     h+='<h2 class="sect">Material checks</h2>'+(C.length?C.map(c=>'<div class="orow" style="grid-template-columns:minmax(0,1fr) auto"><span><div class="nm">'+fmtD(c.at)+' · '+(c.source==='blueprint'?'From the prints':'Material list')+'</div><div class="mt">'+pickSummary(j,c)+(c.lines||[]).length+' lines · '+c.short+' short · '+c.none+' not stocked'+(c.cost?' · est. $'+Math.round(c.cost).toLocaleString():'')+(c.by?' · '+esc(c.by):'')+((c.lines||[]).some(l=>l.sub)?' · has substitutes':'')+'</div></span><span class="btns" style="gap:6px;flex-wrap:nowrap;margin:0"><button class="btn sm" data-pick="'+esc(j.id+'|'+c.id)+'">Pick list</button><button class="btn sm alt" data-copen="'+esc(j.id+'|'+c.id)+'">Open</button></span></div>').join(''):'<p class="note">No checks yet. Tap Run a material check, or Count on a print.</p>');
     const names=jNames(j);const pulled={};S.log.filter(l=>(l.act==='use'||l.act==='return')&&l.job&&names.includes(l.job.toLowerCase())).forEach(l=>{const u=pulled[l.itemId]||(pulled[l.itemId]={q:0,name:l.item,it:byId(l.itemId)});u.q+=(l.act==='return'?-1:1)*(+l.qty||0)});for(const k in pulled)if(pulled[k].q<=0)delete pulled[k];
@@ -1379,25 +1413,31 @@ async function printOpen(key){const {p}=findPrint(key);if(!p)return;const w=wind
     if(w)w.location.href=url;else location.href=url}
   catch(e){if(w)w.close();toast('Could not open the print: '+(e?.message||'error'))}}
 async function printCount(key){const {j,p}=findPrint(key);if(!p)return;closeSheet();pickJob(j.id);location.hash='job';
+  const t=(j.takeoffs||[]).find(x=>(x.printIds||[]).includes(p.id));
+  if(t){const c=(j.checks||[]).find(x=>x.takeoffId===t.id);if(c)return openCheck(j.id+'|'+c.id);clearJob();restorePlan(j,t);setTimeout(()=>$('chk').scrollIntoView({behavior:'smooth'}),200);return}
   if($('jm-plan').hidden)document.querySelector('[data-jmode="plan"]').click();
+  if(planSrc.jid===j.id&&!planSrc.takeoffId&&planImgs.length){if(planSrc.printIds.includes(p.id)){toast(p.name+' is already loaded');return}planSrc.printIds=[...planSrc.printIds,p.id]}
+  else{resetPlan();planSrc={jid:j.id,printIds:[p.id],takeoffId:''}}
   toast('Loading '+p.name+'…');
   try{const b=await printBlob(p);await addPlanFiles([new File([b],p.name,{type:p.type||b.type||''})]);setTimeout(()=>$('chk').scrollIntoView({behavior:'smooth'}),200)}
   catch(e){toast('Could not load the print: '+(e?.message||'error'))}}
 /* Saved checks */
 function snapCheck(L){const lines=L.R.map(r=>({text:r.text,qty:r.qty,id:r.it?r.it.id:null,name:lineName(r),unit:r.it?r.it.unit:'',st:r.st,have:r.have??0,cost:r.it?(+r.it.cost||0):0,note:r.note||'',sub:r.sub||null}));
-  return JSON.parse(JSON.stringify({id:L.checkId,at:+L.when,by:L.who,source:L.source,lines,counts:L.source==='blueprint'?L.counts:null,code:L.code||[],qa:L.qa||[],risk:L.risk||null,short:lines.filter(l=>l.st==='short').length,none:lines.filter(l=>l.st==='none').length,cost:lines.reduce((a,l)=>a+l.qty*l.cost,0)}))}
+  return JSON.parse(JSON.stringify({id:L.checkId,at:+L.when,by:L.who,source:L.source,lines,counts:L.source==='blueprint'?L.counts:null,code:L.code||[],qa:L.qa||[],risk:L.risk||null,takeoffId:L.takeoffId||'',assume:L.assume||null,input:L.input||'',short:lines.filter(l=>l.st==='short').length,none:lines.filter(l=>l.st==='none').length,cost:lines.reduce((a,l)=>a+l.qty*l.cost,0)}))}
 function saveCheck(L){const j=jobById(L.jobId);if(!j)return;const c=snapCheck(L);const had=(j.checks||[]).some(x=>x.id===c.id);
   saveJob({...j,checks:had?j.checks.map(x=>x.id===c.id?c:x):[c,...(j.checks||[])],history:had?j.history:[{at:Date.now(),by:meName(),what:'Material check ('+(c.source==='blueprint'?'from prints':'list')+'): '+c.lines.length+' lines, '+c.short+' short, '+c.none+' not stocked'},...(j.history||[])]})}
 function openCheck(key){const [jid,cid]=key.split('|');const j=jobById(jid),c=(j?.checks||[]).find(x=>x.id===cid);if(!c)return;closeSheet();pickJob(jid);location.hash='job';
   const R=(c.lines||[]).map(l=>{const n=evalLine({text:l.text,qty:l.qty,id:l.id&&byId(l.id)?l.id:null,note:l.note});if(l.sub)n.sub=l.sub;return n});
-  lastRes={job:j.name,R,when:new Date(c.at),who:c.by,source:c.source,eng:'Saved check from '+new Date(c.at).toLocaleString()+'. Stock levels shown are as of now.',counts:c.counts||{},risk:c.risk,qa:c.qa||[],code:c.code||[],jobId:jid,checkId:cid};
-  lastRes.sig=JSON.stringify([R.map(r=>r.sub?r.sub.at:0),lastRes.qa.length,!!lastRes.risk]);
+  if(c.source==='blueprint'){const t=(j.takeoffs||[]).find(x=>x.id===c.takeoffId)||{counts:c.counts,code:c.code,assume:c.assume,at:c.at,by:c.by};restorePlan(j,t)}
+  else{setJobMode(false);if(c.input)$('jobtext').value=c.input}
+  lastRes={job:j.name,R,when:new Date(c.at),who:c.by,source:c.source,eng:'Saved check from '+new Date(c.at).toLocaleString()+'. Stock levels shown are as of now; nothing was re-run.',counts:c.counts||{},risk:c.risk,qa:c.qa||[],code:c.code||[],jobId:jid,checkId:cid,takeoffId:c.takeoffId||'',assume:c.assume||null,input:c.input||''};
+  lastRes.sig=sigOf(lastRes);
   $('jobeng').textContent=lastRes.eng;renderJob();setTimeout(()=>$('jobout').scrollIntoView({behavior:'smooth'}),200)}
 function saveToJobSheet(){const L=(S.jobs||[]).filter(jActive).sort((a,b)=>a.name.localeCompare(b.name));const ex=L.find(j=>j.name.toLowerCase()===String(lastRes.job).toLowerCase());
   openSheet('<h2 style="font-size:26px;margin:6px 0 8px">Save this check to a job</h2><div class="form"><label class="w">Job<select id="stj"><option value="">New job…</option>'+L.map(j=>'<option value="'+esc(j.id)+'"'+(ex&&ex.id===j.id?' selected':'')+'>'+esc(j.name)+' · '+esc(j.status)+'</option>').join('')+'</select></label><label class="w" id="stjnl"'+(ex?' hidden':'')+'>New job name<input id="stjn" value="'+esc(lastRes.job==='Job'?'':lastRes.job)+'"></label><label class="w" id="stjsl"'+(ex?' hidden':'')+'>Status<select id="stjs">'+JST.map(s=>'<option>'+s+'</option>').join('')+'</select></label></div><div class="btns" style="margin-top:10px"><button class="btn blue" id="stjgo">Save</button></div>');
   $('stj').onchange=e=>{$('stjnl').hidden=$('stjsl').hidden=!!e.target.value};
   $('stjgo').onclick=()=>{let id=$('stj').value;if(!id){const name=$('stjn').value.trim();if(!name){toast('Name the job');return}const dup=(S.jobs||[]).find(j=>j.name.toLowerCase()===name.toLowerCase());if(dup)id=dup.id;else{const j=newJob(name,$('stjs').value);if(!saveJob(j))return;id=j.id}}
-    lastRes.jobId=id;lastRes.checkId=uid('c');lastRes.job=jobById(id).name;lastRes.sig='';pickJob(id);closeSheet();renderJob();toast('Saved to '+lastRes.job)}}
+    lastRes.jobId=id;lastRes.checkId=uid('c');lastRes.job=jobById(id).name;lastRes.sig='';if(lastRes.source==='blueprint'&&keepTakeoff(id,true))lastRes.takeoffId=planSrc.takeoffId;pickJob(id);closeSheet();renderJob();toast('Saved to '+lastRes.job)}}
 $('jobpick').onchange=e=>pickJob(e.target.value);
 $('jobnew').onclick=()=>jobSheet(null);
 $('jobsearch').oninput=e=>{F.jq=e.target.value;renderJobs()};
@@ -1478,7 +1518,8 @@ document.addEventListener('click',e=>{
   if(d.copylink){navigator.clipboard?.writeText(tagLink(byId(d.copylink))).then(()=>toast('Tag link copied'),()=>toast('Copy was blocked here'));return}
   if(d.nfcdone){put('items',{...byId(d.nfcdone),nfc:true});detail(d.nfcdone);render();toast('Marked as tagged');return}
   if(t.id==='copytags'){const tl=S.items.filter(x=>x.kind==='tool').map(x=>x.code+'  '+x.name+'\n'+tagLink(x)).join('\n\n');navigator.clipboard?.writeText(tl).then(()=>toast('All tool tag links copied'),()=>toast('Copy was blocked here'));return}
-  if(d.jmode){document.querySelectorAll('#jseg button').forEach(b=>b.classList.toggle('on',b===t));const pl=d.jmode==='plan';$('jm-plan').hidden=!pl;$('jm-list').hidden=pl;$('jm-list2').hidden=pl;clearJob();return}
+  if(d.jmode){setJobMode(d.jmode==='plan');clearJob();return}
+  if(t.id==='planrerun'){rerunPlan(t);return}
   if('sheet' in d){const p=planImgs[+d.sheet];p.on=!p.on;renderSheets();return}
   if(t.id==='renv'){const a=$('rv-from').value,b=$('rv-to').value.trim();if(!b)return;let k=0;for(const x of S.items)if((x.vendor||'')===a){put('items',{...x,vendor:b});k++}toast('Changed '+k+' items to '+b);renderSetup();return}
   if(t.dataset.unsub!==undefined&&lastRes){const i=+t.dataset.unsub,r=lastRes.R[i];if(r&&r.sub){lastRes.R[i]=evalLine(r.sub.orig);lastRes.risk=null;renderJob();toast('Substitute removed')}return}
