@@ -780,7 +780,7 @@ async function bootStandalone(){
   if(cfg.claude)sample=makeSample();
   $('jobeng').textContent=sample?'Claude will match the list, including messy or handwritten ones.':'';
   const {data}=await sb.auth.getSession();
-  sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT')showLogin()});
+  sb.auth.onAuthStateChange((ev)=>{if(ev==='SIGNED_OUT'&&!quietOut)showLogin()});
   if(data.session)startCloud(data.session);else showLogin(linkErr);
 }
 /* Face ID / Touch ID: Supabase passkeys (optional extra next to the email link) */
@@ -821,10 +821,11 @@ function showLogin(msg){
     catch(e){$('lg-msg').textContent='That did not work: '+(e?.message||'try again')}
     $('lg-go').disabled=false};
 }
+let quietOut=false;
 async function startCloud(session){
   const email=session?.user?.email||'';
-  const {data:ok}=await sb.rpc('is_staff');
-  if(!ok){showLogin(email+' is not on the staff list yet. Ask the office to add you.');await sb.auth.signOut({scope:'local'});return}
+  const {data:ok,error:se}=await sb.rpc('is_staff');
+  if(!ok){const m=se?'Signed in, but the staff check failed ('+se.message+'). Ask the office to check the staff table.':(email||'This email')+' is signed in but is not on the staff list. Ask the office to add it to the staff table in Supabase, spelled exactly like this.';quietOut=true;await sb.auth.signOut({scope:'local'});quietOut=false;showLogin(m);return}
   $('sheet').querySelector('.bk').setAttribute('data-act','close');closeSheet();
   const got={};
   for(const t of TABLES){const {data,error}=await (t==='log'?sb.from(t).select('id,data').order('updated_at',{ascending:false}).limit(300):sb.from(t).select('id,data'));if(error){toast('Could not load '+t+': '+error.message);return}got[t]=data.map(r=>r.data)}
