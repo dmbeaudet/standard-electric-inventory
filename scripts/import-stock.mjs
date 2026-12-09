@@ -18,6 +18,7 @@ async function call(path, opts = {}) {
 }
 const { locs, items } = JSON.parse(await readFile(file, "utf8"));
 const isSample = id => /^m10\d\d$/.test(id) || /^t0\d\d$/.test(id); // made-up seed items m1001.. and t001..
+const isSamplePerson = id => /^p([1-9]|10)$/.test(id); // made-up seed people p1..p10 (real staff have longer ids)
 const also = (process.env.ALSO_DELETE || "").split(",").map(s => s.trim()).filter(Boolean);
 
 const live = await call("items?select=id,data", { method: "GET" });
@@ -30,13 +31,17 @@ if (clash.length && process.env.OVERWRITE !== "yes") {
 }
 const keep = live.filter(r => !del.includes(r.id) && !items.some(i => i.id === r.id));
 const firstArea = locs.find(l => !/^(truck|job site)/i.test(l));
-const moved = keep.filter(r => r.data && !locs.includes(r.data.loc));
+const moved = keep.filter(r => r.data && (!locs.includes(r.data.loc) || (r.data.out && isSamplePerson(r.data.out.who))));
+const people = await call("people?select=id,data", { method: "GET" });
+const delPeople = people.filter(r => isSamplePerson(r.id)).map(r => r.id);
 
 console.log("Live items now:", live.length);
 console.log("Delete (sample/test):", del.length);
 console.log("Import (new real stock):", items.length, "(" + items.filter(i => i.kind === "tool").length + " tools)");
 console.log("Keep (added by staff):", keep.map(r => r.id + " " + (r.data?.name || "")).join("; ") || "none");
-if (moved.length) console.log("Move to " + firstArea + " (old location gone):", moved.map(r => r.data.name + " from " + r.data.loc).join("; "));
+if (moved.length) console.log("Fix (old location gone, or checked out to a sample person):", moved.map(r => r.data.name + " from " + r.data.loc).join("; "));
+console.log("Delete sample people:", people.filter(r => delPeople.includes(r.id)).map(r => r.data?.name).join(", ") || "none");
+console.log("Keep people:", people.filter(r => !delPeople.includes(r.id)).map(r => r.data?.name).join(", "));
 console.log("Locations:", locs.join(", "));
 if (dry) { console.log("Dry run: nothing written."); process.exit(0); }
 
@@ -49,7 +54,12 @@ for (let i = 0; i < items.length; i += 100) {
   await call("items?on_conflict=id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(items.slice(i, i + 100).map(it => ({ id: it.id, data: it, updated_at: new Date().toISOString() }))) });
 }
 for (const r of moved) {
-  await call("items?id=eq." + encodeURIComponent(r.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: { ...r.data, loc: firstArea }, updated_at: new Date().toISOString() }) });
+  await call("items?id=eq." + encodeURIComponent(r.id), { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ data: { ...r.data, loc: locs.includes(r.data.loc) ? r.data.loc : firstArea, out: r.data.out && isSamplePerson(r.data.out.who) ? null : r.data.out }, updated_at: new Date().toISOString() }) });
+}
+if (delPeople.length) {
+  const ids = delPeople.map(encodeURIComponent).join(",");
+  await call("log?data->>who=in.(" + ids + ")", { method: "DELETE" });
+  await call("people?id=in.(" + ids + ")", { method: "DELETE" });
 }
 await call("meta?on_conflict=id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ id: "locs", data: { list: locs }, updated_at: new Date().toISOString() }]) });
 const after = await call("items?select=id", { method: "GET" });

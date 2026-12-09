@@ -2159,7 +2159,7 @@
    "mfr": "",
    "loc": "Shelf 2",
    "level": "Top",
-   "qty": 1,
+   "qty": 2,
    "unit": "ea",
    "min": 0,
    "par": 0,
@@ -2171,7 +2171,7 @@
    "onOrder": 0,
    "reorderQty": 0,
    "out": null,
-   "notes": ""
+   "notes": "1 of these is on Shelf 3 · Top"
   },
   {
    "id": "m2062",
@@ -2458,10 +2458,10 @@
    "mfr": "",
    "loc": "Shelf 2",
    "level": "2nd",
-   "qty": 200,
+   "qty": 300,
    "unit": "ea",
-   "min": 50,
-   "par": 200,
+   "min": 75,
+   "par": 300,
    "vendor": "CED Bozeman",
    "cost": 0,
    "code": "SE2074",
@@ -2470,12 +2470,12 @@
    "onOrder": 0,
    "reorderQty": 0,
    "out": null,
-   "notes": ""
+   "notes": "100 of these are on Shelf 3 · 2nd"
   },
   {
    "id": "m2075",
    "kind": "material",
-   "name": "3/4\" two-screw cable clamp connector",
+   "name": "3/4\" NM two-screw cable clamp connector",
    "cat": "Fittings",
    "part": "",
    "mfr": "",
@@ -3232,29 +3232,6 @@
    "notes": ""
   },
   {
-   "id": "m2108",
-   "kind": "material",
-   "name": "3\" EMT raintight compression connector",
-   "cat": "Fittings",
-   "part": "",
-   "mfr": "",
-   "loc": "Shelf 3",
-   "level": "Top",
-   "qty": 1,
-   "unit": "ea",
-   "min": 0,
-   "par": 0,
-   "vendor": "CED Bozeman",
-   "cost": 0,
-   "code": "SE2108",
-   "sheet": "",
-   "photo": "",
-   "onOrder": 0,
-   "reorderQty": 0,
-   "out": null,
-   "notes": ""
-  },
-  {
    "id": "m2109",
    "kind": "material",
    "name": "3\" rigid threadless connector",
@@ -3362,29 +3339,6 @@
    "vendor": "CED Bozeman",
    "cost": 0,
    "code": "SE2113",
-   "sheet": "",
-   "photo": "",
-   "onOrder": 0,
-   "reorderQty": 0,
-   "out": null,
-   "notes": ""
-  },
-  {
-   "id": "m2114",
-   "kind": "material",
-   "name": "1\" strut conduit strap",
-   "cat": "Supports",
-   "part": "",
-   "mfr": "",
-   "loc": "Shelf 3",
-   "level": "2nd",
-   "qty": 100,
-   "unit": "ea",
-   "min": 25,
-   "par": 100,
-   "vendor": "CED Bozeman",
-   "cost": 0,
-   "code": "SE2114",
    "sheet": "",
    "photo": "",
    "onOrder": 0,
@@ -4725,12 +4679,12 @@
    "onOrder": 0,
    "reorderQty": 0,
    "out": null,
-   "notes": ""
+   "notes": "10' sticks"
   },
   {
    "id": "m2160",
    "kind": "material",
-   "name": "EMT, white, MSU (size?)",
+   "name": "EMT, white (size?)",
    "cat": "Conduit",
    "part": "",
    "mfr": "",
@@ -4748,7 +4702,7 @@
    "onOrder": 0,
    "reorderQty": 0,
    "out": null,
-   "notes": ""
+   "notes": "10' sticks, left from the MSU job (not set aside)"
   },
   {
    "id": "m2161",
