@@ -96,9 +96,6 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 .main .bk .hd{transform:translateX(56px)}
 .L .bk{grid-column:2}.R .bk{grid-column:3}
 .ckt:active .bk,.ckt:focus-visible .bk{outline:2px solid #ffcf5a;outline-offset:2px}
-.blank{grid-column:3;width:58px;height:42px;border-radius:2px;position:relative;z-index:1;
-  background:linear-gradient(180deg,#b7b9b4,#9fa29d);box-shadow:inset 0 0 0 1px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.4)}
-.spare{grid-column:4;opacity:.75;text-decoration:line-through;text-decoration-thickness:2px}
 
 /* warning label + directory scrawl */
 .warn{position:relative;z-index:1;margin:16px auto 0;width:78%;display:flex;gap:8px;align-items:center;padding:6px 9px;border-radius:2px;
@@ -190,6 +187,7 @@ const CIRCUITS=[
   ['Customers','section.html?s=customers','L',20,'-.5deg'],
   ['Ordering','section.html?s=ordering','R',20,'2deg'],
   ['Quoting','section.html?s=quoting','L',15,'1.5deg'],
+  ['Fleet maintenance','section.html?s=fleet','R',20,'-2deg'],
 ];
 const rows=document.getElementById('rows');
 let row=1;
@@ -201,8 +199,6 @@ CIRCUITS.forEach(([label,href,side,amps,tilt],i)=>{
   if(side==='R')row++;
   rows.appendChild(b);
 });
-// spare slot with a blank filler plate, as old panels always have
-rows.insertAdjacentHTML('beforeend',`<span class="blank" style="grid-row:4" aria-hidden="true"></span><span class="tape spare" style="--t:-2deg;grid-row:4;grid-column:4;justify-self:start;margin-left:8px" aria-hidden="true">spare</span>`);
 
 let ac,busy=false;
 function clack(){
