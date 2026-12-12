@@ -281,6 +281,24 @@ function clack(){
     og.gain.setValueAtTime(.5,t);og.gain.exponentialRampToValueAtTime(.001,t+.1);o.connect(og).connect(ac.destination);o.start(t);o.stop(t+.12);
   }catch(e){}
 }
+// main breaker: a bass drop (pitch dive with some grit so phone speakers carry it)
+function bassDrop(){
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    const t=ac.currentTime,out=ac.createGain();out.gain.value=.9;
+    const ws=ac.createWaveShaper(),k=new Float32Array(1024);
+    for(let i=0;i<1024;i++){const x=i/511.5-1;k[i]=Math.tanh(2.5*x)}ws.curve=k;
+    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(1800,t);lp.frequency.exponentialRampToValueAtTime(220,t+1.6);
+    ws.connect(lp).connect(out).connect(ac.destination);
+    [['sine',1,1],['triangle',2,.35],['sawtooth',1,.12]].forEach(([type,mul,vol])=>{
+      const o=ac.createOscillator(),g=ac.createGain();o.type=type;
+      o.frequency.setValueAtTime(160*mul,t);o.frequency.exponentialRampToValueAtTime(32*mul,t+1.5);
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.02);g.gain.setValueAtTime(vol,t+.9);g.gain.exponentialRampToValueAtTime(.001,t+2.2);
+      o.connect(g).connect(ws);o.start(t);o.stop(t+2.3)});
+    const n=ac.sampleRate*.12,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+    for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+    const src=ac.createBufferSource(),ng=ac.createGain();src.buffer=buf;ng.gain.value=.35;src.connect(ng).connect(out);src.start(t);
+  }catch(e){}
+}
 rows.addEventListener('click',e=>{
   const b=e.target.closest('.ckt');if(!b||busy)return;busy=true;
   b.classList.add('is-on');clack();if(navigator.vibrate)navigator.vibrate(15);
@@ -294,7 +312,7 @@ rows.addEventListener('click',e=>{
 const mainEl=document.querySelector('.main'),mainBk=document.getElementById('mainbk');
 mainBk.addEventListener('click',()=>{
   const off=!mainEl.classList.contains('is-off');
-  mainEl.classList.toggle('is-off',off);document.body.classList.toggle('dark',off);clack();
+  mainEl.classList.toggle('is-off',off);document.body.classList.toggle('dark',off);bassDrop();
   mainBk.setAttribute('aria-pressed',String(!off));
   mainBk.setAttribute('aria-label','Main breaker, '+(off?'off. Tap to turn the lights on':'on. Tap to turn the lights off'));
   try{sessionStorage.setItem('se-main-off',off?'1':'')}catch(e){}
