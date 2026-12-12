@@ -237,12 +237,14 @@ function rerenderForm() {
   if (!host) return;
   host.innerHTML = formHtml(UI.f, UI.fo || {});
 }
+// the entry form can be on the page and in the edit sheet at once, so read the one that is showing
+const fq = (sel) => (!$("#sheet").hidden && $("#sfEf") ? $("#sfEf") : ($("#ef") || document)).querySelector(sel);
 function readForm() {
   const f = UI.f; if (!f) return;
-  if ($("#fHours")) f.hours = $("#fHours").value;
-  if ($("#fStart")) { f.start = $("#fStart").value; f.end = $("#fEnd").value; f.brk = $("#fBrk").value; }
-  if ($("#fNote")) f.note = $("#fNote").value;
-  if ($("#fWho")) f.pid = $("#fWho").value;
+  if (fq("#fHours")) f.hours = fq("#fHours").value;
+  if (fq("#fStart")) { f.start = fq("#fStart").value; f.end = fq("#fEnd").value; f.brk = fq("#fBrk").value; }
+  if (fq("#fNote")) f.note = fq("#fNote").value;
+  if (fq("#fWho")) f.pid = fq("#fWho").value;
 }
 function saveForm() {
   readForm();
@@ -270,7 +272,7 @@ function saveForm() {
 function editSheet(id, pidForNew, d) {
   const e = id ? S.ent.find((x) => x.id === id) : null;
   UI.keepF = $("#sheet").hidden ? UI.f : UI.keepF;
-  if (e) UI.f = { id: e.id, pid: e.pid, date: e.date, mode: e.start && e.end ? "se" : "h", hours: e.hours, start: e.start || "07:00", end: e.end || "15:30", brk: e.brk ?? 30, kind: e.kind, jobId: e.jobId || "", cat: e.cat || "", note: e.note || "" };
+  if (e) UI.f = { id: e.id, pid: e.pid, date: e.date, mode: e.start && e.end ? "se" : "h", hours: e.hours, start: e.start || "07:00", end: e.end || "15:30", brk: e.start && e.end ? +e.brk || 0 : 30, kind: e.kind, jobId: e.jobId || "", cat: e.cat || "", note: e.note || "" };
   else { UI.f = { ...newForm(d || today()), pid: pidForNew }; }
   const pid = UI.f.pid || myKey();
   const who = me.mgr && (pid !== myKey() || pidForNew !== undefined) ? crewList().map((p) => `<option value="${esc(p.id)}"${p.id === pid ? " selected" : ""}>${esc(p.name)}</option>`).join("") : "";
@@ -587,7 +589,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   const id = e.target.id;
-  if (["fHours", "fStart", "fEnd", "fBrk"].includes(id) && UI.f) { readForm(); const b = document.querySelector("[data-fsave]"); if (b) b.innerHTML = saveLabel(UI.f); if ($("#fSeH")) $("#fSeH").textContent = fH(seHours(UI.f)); if (id === "fHours") document.querySelectorAll("[data-fhrs]").forEach((c) => c.classList.toggle("on", +c.dataset.fhrs === +UI.f.hours)); }
+  if (["fHours", "fStart", "fEnd", "fBrk"].includes(id) && UI.f) { readForm(); const b = fq("[data-fsave]"); if (b) b.innerHTML = saveLabel(UI.f); if (fq("#fSeH")) fq("#fSeH").textContent = fH(seHours(UI.f)); if (id === "fHours") e.target.closest(".hrsrow").querySelectorAll("[data-fhrs]").forEach((c) => c.classList.toggle("on", +c.dataset.fhrs === +UI.f.hours)); }
 });
 document.addEventListener("change", (e) => {
   const id = e.target.id;
