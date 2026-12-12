@@ -31,17 +31,9 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
   padding:calc(env(safe-area-inset-top,0px) + 14px) 12px 0}
 /* surface-mounted: the enclosure stands off the plywood, feeder conduit leaves the bottom and runs off screen */
 .mount{min-height:calc(100dvh - env(safe-area-inset-top,0px) - 14px);display:flex;flex-direction:column;align-items:center}
-.can{position:relative;width:min(100%,420px)}
+.can{position:relative;width:min(100%,420px);z-index:1}
 .can .box{width:100%}
-.depth{position:absolute;left:0;right:0;top:100%;height:34px;z-index:-1;
-  clip-path:polygon(0 0,100% 0,96.5% 100%,3.5% 100%);
-  background:linear-gradient(180deg,#9a9e9c 0,#7a7e7c 6%,#626664 55%,#4a4d4c 100%)}
-.depth::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(0,0,0,.45)}
-.lside{position:absolute;top:0;bottom:-34px;right:100%;width:13px;z-index:-1;
-  clip-path:polygon(100% 0,0 4%,0 100%,100% calc(100% - 34px));
-  background:linear-gradient(90deg,#3e4140,#5f6362 70%,#7d817f)}
-.run{position:relative;flex:1 0 140px;width:42px;margin-top:24px;align-self:flex-start;
-  margin-left:calc(50% - 44px - min(46vw,195px) * .42);z-index:0}
+.run{position:relative;flex:1 0 140px;width:44px;margin-top:-3px;align-self:center;z-index:0}
 /* 1-1/2" EMT: galvanized steel, 1.74" OD at panel scale */
 .emt{position:absolute;left:0;right:0;top:20px;bottom:0;
   background:linear-gradient(90deg,#5c605f 0,#8d9190 12%,#c9ccca 30%,#f2f3f0 38%,#b8bcba 50%,#8e9290 72%,#6a6e6c 90%,#4a4d4c);
@@ -49,7 +41,6 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 .emt::after{content:"";position:absolute;inset:0;opacity:.35;mix-blend-mode:multiply;
   background:repeating-linear-gradient(180deg,transparent 0 37px,rgba(70,60,50,.25) 37px 39px,transparent 39px 90px)}
 /* compression connector: body nut against the knockout, then the gland nut on the tube */
-.run::before{content:"";position:absolute;left:-12px;right:-12px;top:-10px;height:16px;border-radius:50%;background:radial-gradient(ellipse,rgba(0,0,0,.55),transparent 70%)}
 .conn{position:absolute;left:-7px;right:-7px;top:-2px;height:13px;border-radius:2px;z-index:1;
   background:linear-gradient(90deg,#6d6f6b,#b2b3ad 25%,#e0e0da 35%,#9d9e98 55%,#7b7c77 80%,#5a5b57);
   box-shadow:0 2px 2px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.4)}
@@ -173,7 +164,7 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 <body>
 <div class="ply" aria-hidden="true"><svg><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".18 .006" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .9 0"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg></div>
 
-<div class="mount"><div class="can"><span class="depth" aria-hidden="true"></span><span class="lside" aria-hidden="true"></span>
+<div class="mount"><div class="can">
 <main class="box" aria-label="Standard Electric breaker panel">
   <div class="front">
     <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
