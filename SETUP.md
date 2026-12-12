@@ -107,3 +107,7 @@ GitHub's free plan for private repos includes 2,000 Action minutes a month; a ba
 - The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.
 - To remove someone, delete their row from the `staff` table in Supabase.
 - Every push to the `main` branch on GitHub redeploys the app automatically.
+
+## Time keeping (business suite preview)
+
+Run `supabase/time.sql` once in Supabase (SQL Editor > New query > paste > Run). It creates `time_entries`, `pto_grants` and `time_managers`, and makes anyone on the staff list named Dave the first manager. Add other managers in the app under Team > ⚙.
