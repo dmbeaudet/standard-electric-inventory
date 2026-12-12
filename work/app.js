@@ -55,7 +55,7 @@ const fmtQ = (n) => (Math.round(n * 100) / 100).toLocaleString();
 
 /* ---------- state and storage ---------- */
 const CFG0 = { id: "crew", ratio: 1, supYears: [1, 2, 3, 4], hours: 8, saturday: false };
-let S = { people: [], jobs: [], items: [], asg: [], cfg: { ...CFG0 } };
+let S = { people: [], jobs: [], items: [], asg: [], cfg: { ...CFG0 }, locs: [] };
 let sb = null, me = { email: "", name: "", pid: "" }, demo = false, asgMissing = false, jobsMissing = false;
 const TBL = { people: "people", jobs: "jobs", items: "items", asg: "crew_assign" };
 const LS = "se.work.demo.v1";
@@ -441,14 +441,16 @@ function renderTools(v) {
   T.forEach((x) => { const j = toolJob(x); if (j) (atJob[j.id] ||= []).push(x); else if (x.out) withP.push(x); else (inShop[x.loc || "Shop"] ||= []).push(x); });
   const row = (x, sub) => `<button class="row" data-tool="${esc(x.id)}"><span><div class="nm">${esc(x.name)}</div><div class="mt">${esc(sub)}</div></span><span class="r">${x.tracker ? `<span class="tag blue">${esc(x.tracker)}</span>` : ""}</span></button>`;
   const nAt = Object.values(atJob).flat().length, nIn = Object.values(inShop).flat().length;
-  v.innerHTML = `<div class="head"><span class="tape">Where are tools</span></div>
+  v.innerHTML = `<div class="head"><span class="tape">Where are tools</span><a class="btn sm alt" href="../inventory.html#setup-locs" style="margin-left:auto">Edit locations</a></div>
     <div class="search"><input id="tq" type="search" placeholder="Search tools, e.g. bender, hilti, T-003" value="${esc(UI.tq)}"></div>
     <div class="stat"><span><b>${nAt}</b> on job sites</span><span><b>${withP.length}</b> out with people</span><span><b>${nIn}</b> in the shop</span></div>
     ${Object.entries(atJob).map(([jid, xs]) => { const j = jobById(jid); return `<h2 class="sect"><span class="lv" style="background:${jobColor(jid)};min-width:12px;height:12px;padding:0;border-radius:3px"></span><a href="#/job/${enc(jid)}" style="color:inherit">${esc(j.name)}</a> <span class="tag">${xs.length}</span></h2><div class="list">${xs.map((x) => row(x, [x.code, x.out?.who ? "with " + pname(x.out.who) : "", x.out?.since ? "since " + dayShort(ymd(x.out.since)) : ""].filter(Boolean).join(" · "))).join("")}</div>`; }).join("")}
     ${withP.length ? `<h2 class="sect">Out with people <span class="tag">${withP.length}</span></h2><div class="list">${withP.map((x) => row(x, [x.code, "with " + pname(x.out.who), x.out.job ? "for " + x.out.job : ""].filter(Boolean).join(" · "))).join("")}</div>` : ""}
-    ${Object.entries(inShop).sort().map(([l, xs]) => `<h2 class="sect">In ${esc(l)} <span class="tag">${xs.length}</span></h2><div class="list">${xs.map((x) => row(x, [x.code, x.mfr].filter(Boolean).join(" · "))).join("")}</div>`).join("")}
+    ${Object.entries(inShop).sort((a, b) => locRank(a[0]) - locRank(b[0]) || a[0].localeCompare(b[0])).map(([l, xs]) => `<h2 class="sect">In ${esc(l)} <span class="tag">${xs.length}</span></h2><div class="list">${xs.map((x) => row(x, [x.code, x.mfr].filter(Boolean).join(" · "))).join("")}</div>`).join("")}
     ${T.length ? "" : `<div class="empty">${q ? "No tools match." : "No tools yet. Tools come from Shop inventory (anything in the Tools category)."}</div>`}`;
 }
+function locRank(l) { const i = (S.locs || []).indexOf(l); return i < 0 ? 999 : i; }
+function homeList(x) { const L = (S.locs || []).filter((l) => !/^job site/i.test(l)); if (x.loc && !L.includes(x.loc)) L.unshift(x.loc); return L; }
 function toolSheet(id) {
   const x = S.items.find((i) => i.id === id); if (!x) return;
   const jobs = S.jobs.filter((j) => WORKING.includes(j.status) || j.status === "On hold").sort((a, b) => a.name.localeCompare(b.name)), cur = toolJob(x);
@@ -456,12 +458,13 @@ function toolSheet(id) {
     <div class="form" style="margin-top:8px"><label class="w">Send to job<select id="tsJob">${jobs.map((j) => `<option value="${esc(j.id)}"${cur?.id === j.id ? " selected" : ""}>${esc(j.name)}</option>`).join("")}</select></label>
     <label class="w">Carried by<select id="tsWho">${crewList().map((p) => `<option value="${esc(p.id)}"${p.id === (x.out?.who || me.pid) ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
     <div class="btns" style="margin-top:12px"><button class="btn blue" style="flex:1" data-toolone="${esc(x.id)}"${jobs.length ? "" : " disabled"}>Send to job</button>${x.out ? `<button class="btn alt" data-toolback="${esc(x.id)}">Back to ${esc(x.loc || "shop")}</button>` : ""}</div>
+    ${homeList(x).length ? `<div class="form" style="margin-top:14px"><label class="w">Home spot (where it goes back to)<select id="tsHome">${homeList(x).map((l) => `<option${l === x.loc ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" data-toolhome="${esc(x.id)}">Save home spot</button><a class="btn alt" href="../inventory.html#setup-locs">Add or rename locations</a></div>` : ""}
     <p class="note"><a href="../inventory.html#item-${esc(x.id)}">Open in Shop inventory</a> for photos, NFC tag and history.</p>`);
 }
 
 /* =================== events =================== */
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act],[data-view],[data-day],[data-gotoday],[data-cell],[data-cellsave],[data-asg],[data-addcrew],[data-crewsave],[data-book],[data-otherjob],[data-copyweek],[data-jf],[data-newjob],[data-editjob],[data-jobsave],[data-jweek],[data-sendtools],[data-toolsave],[data-toolback],[data-toolone],[data-tool],[data-sendmats],[data-matsave],[data-matback],[data-matret],[data-matused],[data-person],[data-personsave],[data-personrm],[data-savecfg]");
+  const t = e.target.closest("[data-act],[data-view],[data-day],[data-gotoday],[data-cell],[data-cellsave],[data-asg],[data-addcrew],[data-crewsave],[data-book],[data-otherjob],[data-copyweek],[data-jf],[data-newjob],[data-editjob],[data-jobsave],[data-jweek],[data-sendtools],[data-toolsave],[data-toolback],[data-toolhome],[data-toolone],[data-tool],[data-sendmats],[data-matsave],[data-matback],[data-matret],[data-matused],[data-person],[data-personsave],[data-personrm],[data-savecfg]");
   if (!t) return;
   const d = t.dataset;
   if (d.act === "close") return closeSheet();
@@ -497,6 +500,7 @@ document.addEventListener("click", (e) => {
   if (d.jobsave !== undefined) return saveJob(d.jobsave);
   if (d.jweek) { UI.jobWeek = d.jweek; return route(); }
   if (d.sendtools) return sendToolsSheet(d.sendtools);
+  if (d.toolhome) { const x = S.items.find((i) => i.id === d.toolhome), v = $("#tsHome")?.value; if (x && v && v !== x.loc) { put("items", { ...x, loc: v }); toast(x.name + " now lives in " + v); } closeSheet(); return route(); }
   if (d.toolsave) { const ids = [...document.querySelectorAll('input[name="st"]:checked')].map((i) => i.value); if (!ids.length) { toast("Tick the tools that are going"); return; } sendTools(d.toolsave, ids, $("#stWho").value); closeSheet(); return route(); }
   if (d.toolone) { sendTools($("#tsJob").value, [d.toolone], $("#tsWho").value); closeSheet(); return route(); }
   if (d.toolback) { closeSheet(); return toolBack(d.toolback); }
@@ -552,11 +556,13 @@ async function pull() {
   catch (e) { if (!miss(e)) throw e; asgMissing = true; S.asg = []; }
   const { data: m } = await sb.from("meta").select("id,data").eq("id", "crew").maybeSingle();
   S.cfg = { ...CFG0, ...(m?.data || {}) };
+  const { data: lm } = await sb.from("meta").select("id,data").eq("id", "locs").maybeSingle();
+  S.locs = Array.isArray(lm?.data?.list) ? lm.data.list : [];
 }
 function live() {
   const map = { people: "people", jobs: "jobs", items: "items", crew_assign: "asg" };
   sb.channel("work").on("postgres_changes", { event: "*", schema: "public" }, (p) => {
-    if (p.table === "meta") { if (p.new?.id === "crew") { S.cfg = { ...CFG0, ...p.new.data }; refresh(); } return; }
+    if (p.table === "meta") { if (p.new?.id === "crew") { S.cfg = { ...CFG0, ...p.new.data }; refresh(); } if (p.new?.id === "locs" && Array.isArray(p.new.data?.list)) { S.locs = p.new.data.list; refresh(); } return; }
     const k = map[p.table]; if (!k) return;
     if (p.eventType === "DELETE") S[k] = S[k].filter((x) => x.id !== p.old.id);
     else { const o = p.new.data, i = S[k].findIndex((x) => x.id === o.id); if (i < 0) S[k].push(o); else S[k][i] = o; }
@@ -596,6 +602,7 @@ function startDemo() {
   demo = true;
   try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s && s.people) S = { ...S, ...s, cfg: { ...CFG0, ...(s.cfg || {}) } }; } catch (e) {}
   if (!S.people.length) S = demoData();
+  if (!Array.isArray(S.locs) || !S.locs.length) S.locs = [...new Set(S.items.map((x) => x.loc).filter(Boolean))];
   me = { email: "", name: "Dave", pid: "p1" };
   $("#who").textContent = "Demo";
   route();

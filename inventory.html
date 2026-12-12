@@ -57,7 +57,7 @@ main{max-width:1240px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-le
 .sub{color:var(--mut);margin:0 0 14px;font-size:15px}
 .note{font-size:13px;color:var(--mut)}
 .split{display:grid;gap:20px}
-@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.split>.stick{position:sticky;top:80px}}
+@media(min-width:900px){.split{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.split>.stick{position:sticky;top:calc(var(--toph,92px) + 8px);max-height:calc(100vh - var(--toph,92px) - 96px - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - var(--toph,92px) - 96px - env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin}}
 .panel{background:var(--steel);border:2px solid var(--steel2);border-radius:14px;padding:12px}
 .phead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
 .phead h3{font-size:18px}
@@ -190,6 +190,7 @@ textarea{min-height:200px;resize:vertical;line-height:1.4}
 .lblrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.lblrow input{width:22px;height:22px}
 .upcrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.form .upcrow label.btn{flex-direction:row;font-size:15px;color:var(--ink,inherit)}.upcrow .note{flex:1 1 180px}
 .hist{font-size:14px;border-top:1px solid var(--line);margin-top:8px}
+.locs{border-top:1px solid var(--line)}.locrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)}.locrow .grow{flex:1 1 110px;min-width:0}.locrow .mt{font-size:13px;color:var(--mut);margin-top:2px}.locrow .lbtns{display:flex;gap:6px;flex-wrap:wrap}.locrow .lbtns .btn{padding:6px 10px;min-height:38px}.locrow.ed{background:var(--card);margin:0 -10px;padding:10px}.locrow select{flex:1;min-width:0}
 .hist div{padding:7px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:10px}
 .hist div span:last-child{color:var(--mut);white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;z-index:60;max-width:min(92vw,480px);font-size:15px;display:none;box-shadow:0 6px 20px rgba(0,0,0,.25)}
@@ -1409,12 +1410,12 @@ async function startCloud(session){
 }
 function applyCloud(got){
   shared=SBDB;S.items=got.items.map(asItem);S.jobs=got.jobs||S.jobs||[];if(got.people.length)S.people=got.people;S.log=got.log.sort((a,b)=>b.ts-a.ts);
-  const locs=got.meta.find?.(m=>Array.isArray(m.list));if(locs)S.locs=[...locs.list];
+  const locs=got.meta.find?.(m=>Array.isArray(m.list));if(locs){S.locs=[...locs.list];S.locWas={...(locs.was||{})}}
   const co=got.meta.find?.(m=>m&&m.id==='company');if(co)S.co={...CO0,...co};
   renderWho();render();openDeep();
   sb.channel('inventory').on('postgres_changes',{event:'*',schema:'public'},p=>{
     const t=p.table;if(!TABLES.includes(t)&&t!=='jobs')return;
-    if(t==='meta'){if(p.new?.data?.list)S.locs=[...p.new.data.list];if(p.new?.data?.id==='company')S.co={...CO0,...p.new.data};render();return}
+    if(t==='meta'){if(p.new?.id==='locs'&&p.new?.data?.list){S.locs=[...p.new.data.list];S.locWas={...(p.new.data.was||{})};if(F.loc&&!S.locs.includes(F.loc))F.loc=S.locWas[F.loc]||''}if(p.new?.data?.id==='company')S.co={...CO0,...p.new.data};render();return}
     if(p.eventType==='DELETE'){S[t]=S[t].filter(x=>x.id!==p.old.id)}else{const o=t==='items'?asItem(p.new.data):p.new.data;const i=S[t].findIndex(x=>x.id===o.id);if(i<0)S[t].unshift(o);else S[t][i]=o}
     if(t==='log')S.log.sort((a,b)=>b.ts-a.ts);if(t==='people')renderWho();render();
   }).subscribe();
@@ -1724,11 +1725,71 @@ async function jobXlsx(btn){
   btn.disabled=false;
 }
 
+/* ---------- Locations: add, rename, reorder, delete (shelves, areas, trucks, job sites) ---------- */
+const locKind=l=>/^truck/i.test(l||'')?'Truck':/^job site/i.test(l||'')?'Job site':'Shop';
+function locNow(l){let k=0;if(!S.locWas)S.locWas={};while(l&&!S.locs.includes(l)&&S.locWas[l]&&k++<20)l=S.locWas[l];return l}
+function locUse(l){const it=S.items.filter(x=>x.loc===l);return{mats:it.filter(x=>x.kind!=='tool'),tools:it.filter(x=>x.kind==='tool'),truck:S.items.filter(x=>x.trucks&&+x.trucks[l]>0)}}
+function saveLocs(){if(!S.locWas)S.locWas={};if(shared)shared.doc('meta/locs').set(JSON.parse(JSON.stringify({list:S.locs,was:S.locWas}))).catch(err=>toast('Could not save locations: '+(err?.message||'refused')));saveLocal()}
+function locName(raw,kind){let v=String(raw||'').replace(/\s+/g,' ').trim();if(!v)return '';
+  if(kind==='Truck'&&!/^truck/i.test(v))v='Truck '+v;if(kind==='Job site'&&!/^job site/i.test(v))v='Job site '+v;return v}
+function locClash(v,except){return S.locs.some(l=>l!==except&&l.toLowerCase()===v.toLowerCase())}
+function locsHtml(){
+  const E=F.locEd||{};
+  const rows=S.locs.map((l,i)=>{const u=locUse(l),k=locKind(l);
+    const bits=[u.mats.length?u.mats.length+' material'+(u.mats.length===1?'':'s'):'',u.tools.length?u.tools.length+' tool'+(u.tools.length===1?'':'s'):'',u.truck.length?u.truck.length+' item'+(u.truck.length===1?'':'s')+' of truck stock':''].filter(Boolean).join(' · ')||'Empty';
+    const head='<span class="grow"><b>'+esc(l)+'</b> <span class="tag '+(k==='Shop'?'grey':k==='Truck'?'blue':'amber')+'">'+(k==='Shop'?'Shop':k)+'</span><div class="mt">'+esc(bits)+'</div></span>';
+    if(E.name===l&&E.mode==='ren')return '<div class="locrow ed">'+head+'<div class="search" style="margin:8px 0 0;width:100%"><input id="lren-in" value="'+esc(l)+'" aria-label="New name for '+esc(l)+'"><button class="btn" data-lrenok="'+esc(l)+'">Save</button><button class="btn alt" data-lx="1">Cancel</button></div>'
+      +(k!=='Shop'?'<p class="note" style="margin:4px 0 0">'+(k==='Truck'?'Truck names start with “Truck” so truck stock keeps working, for example Truck 4 (Jack).':'Job site names start with “Job site”.')+'</p>':'')
+      +'<p class="note" style="margin:4px 0 0">Everything stored here moves to the new name. Printed QR labels for the old name still open it.</p></div>';
+    if(E.name===l&&E.mode==='del'){const n=u.mats.length+u.tools.length+u.truck.length,others=S.locs.filter(o=>o!==l);
+      if(!n)return '<div class="locrow ed">'+head+'<div class="btns" style="margin-top:8px;width:100%"><span class="note" style="flex:1;margin:0;align-self:center">Delete '+esc(l)+'? Nothing is stored there.</span><button class="btn red sm" data-ldelok="'+esc(l)+'">Delete</button><button class="btn alt sm" data-lx="1">Cancel</button></div></div>';
+      return '<div class="locrow ed">'+head+'<p class="note" style="margin:8px 0 4px;width:100%">'+esc(l)+' still has '+esc(bits)+'. Choose where they go first; nothing is thrown away.'+(u.truck.length?' Truck stock goes onto the truck you pick, or back into each item’s shop count if you pick a shop spot.':'')+'</p><div class="search" style="margin:0;width:100%"><select id="ldel-to" aria-label="Move everything to">'+others.map(o=>'<option'+(o===E.to?' selected':'')+'>'+esc(o)+'</option>').join('')+'</select><button class="btn red" data-ldelok="'+esc(l)+'">Move and delete</button><button class="btn alt" data-lx="1">Cancel</button></div></div>'}
+    return '<div class="locrow">'+head+'<span class="lbtns"><button class="btn sm alt" data-lmv="'+i+'" data-dir="-1"'+(i?'':' disabled')+' aria-label="Move '+esc(l)+' earlier">↑</button><button class="btn sm alt" data-lmv="'+i+'" data-dir="1"'+(i<S.locs.length-1?'':' disabled')+' aria-label="Move '+esc(l)+' later">↓</button><button class="btn sm alt" data-lren="'+esc(l)+'">Rename</button><button class="btn sm alt" data-ldel="'+esc(l)+'"'+(S.locs.length>1?'':' disabled')+'>Delete</button></span></div>'}).join('');
+  return '<h2 class="sect" id="locsect">Locations</h2><p class="note">Shelves, corners, racks, trucks and job sites used for materials and tools, in walking order (that order sets the shelf map and pick lists). Changes show up everywhere: Stock, Tools, labels and Where are tools.</p><div class="locs">'+rows+'</div>'
+    +'<div class="form" style="margin-top:10px"><label class="w">New location<input id="newl" placeholder="e.g. Shelf 10, Mezzanine, Truck 4" autocomplete="off"></label><label>Kind<select id="newlk"><option value="Shop">Shop shelf or area</option><option>Truck</option><option>Job site</option></select></label><label>Goes<select id="newlat"><option value="end">At the end of its kind</option>'+S.locs.map((l,i)=>'<option value="'+i+'">After '+esc(l)+'</option>').join('')+'</select></label></div><div class="btns" style="margin-top:8px"><button class="btn" id="addl">Add location</button></div>';
+}
+function locRename(a,raw){
+  const v=locName(raw,locKind(a));if(!v){toast('Type a name');return false}
+  if(v===a){F.locEd=null;return true}
+  if(locClash(v,a)){toast(v+' already exists');return false}
+  if(locKind(a)==='Shop'&&locKind(v)!=='Shop'){toast('A shop spot cannot start with “Truck” or “Job site”. Add a new truck or job site instead.');return false}
+  let k=0;for(const x of S.items){let y=null;if(x.loc===a){y={...x,loc:v}}if(x.trucks&&x.trucks[a]!==undefined){y=y||{...x};const tr={...x.trucks};tr[v]=(+tr[v]||0)+(+tr[a]||0);delete tr[a];y.trucks=tr}if(y){put('items',y);k++}}
+  S.locs=S.locs.map(l=>l===a?v:l);S.locWas=S.locWas||{};for(const o in S.locWas)if(S.locWas[o]===a)S.locWas[o]=v;S.locWas[a]=v;delete S.locWas[v];
+  if(F.loc===a)F.loc=v;try{if(localStorage.getItem('se-addloc')===a)localStorage.setItem('se-addloc',v)}catch(e){}
+  saveLocs();F.locEd=null;toast('Renamed to '+v+(k?' · '+k+' item'+(k===1?'':'s')+' updated':''));return true}
+function locDelete(a,to){
+  if(S.locs.length<2)return false;const u=locUse(a);if(u.mats.length+u.tools.length+u.truck.length&&(!to||to===a||!S.locs.includes(to))){toast('Pick where things go first');return false}
+  let k=0;const toTruck=locKind(to)==='Truck';
+  for(const x of S.items){let y=null;if(x.loc===a)y={...x,loc:to};
+    if(x.trucks&&x.trucks[a]!==undefined){y=y||{...x};const tr={...x.trucks},q=+tr[a]||0;delete tr[a];if(q){if(toTruck)tr[to]=(+tr[to]||0)+q;else y.qty=(+y.qty||0)+q}y.trucks=tr}
+    if(y){put('items',y);k++}}
+  S.locs=S.locs.filter(l=>l!==a);S.locWas=S.locWas||{};if(to){for(const o in S.locWas)if(S.locWas[o]===a)S.locWas[o]=to;S.locWas[a]=to}
+  if(F.loc===a)F.loc='';try{if(localStorage.getItem('se-addloc')===a)localStorage.removeItem('se-addloc')}catch(e){}
+  saveLocs();F.locEd=null;toast(a+' deleted'+(k?' · '+k+' item'+(k===1?'':'s')+' moved to '+to:''));return true}
+function locAdd(){
+  const kind=$('newlk').value,v=locName($('newl').value,kind),at=$('newlat').value;if(!v){toast('Type a name for the new location');return}
+  if(locClash(v)){toast(v+' already exists');return}
+  if(kind==='Shop'&&locKind(v)!=='Shop'){toast('Pick Truck or Job site as the kind for that name');return}
+  let i;if(at!=='end')i=+at+1;else{let last=-1;S.locs.forEach((l,j)=>{if(locKind(l)===kind)last=j});i=last<0?(kind==='Shop'?0:S.locs.length):last+1}
+  S.locs.splice(i,0,v);if(S.locWas)delete S.locWas[v];saveLocs();toast(v+' added');renderSetup();setTimeout(()=>$('locsect')?.scrollIntoView({block:'start'}),30)}
+function locClick(t){const d=t.dataset;
+  const again=()=>{renderSetup();const r=document.querySelector('.locrow.ed')||$('locsect');r?.scrollIntoView({block:'nearest'});$('lren-in')?.focus();return true};
+  if(t.id==='addl'){locAdd();return true}
+  if(d.lmv!==undefined){const i=+d.lmv,j=i+(+d.dir);if(j<0||j>=S.locs.length)return true;const L=[...S.locs];[L[i],L[j]]=[L[j],L[i]];S.locs=L;saveLocs();return again()}
+  if(d.lren){F.locEd={name:d.lren,mode:'ren'};return again()}
+  if(d.ldel){F.locEd={name:d.ldel,mode:'del'};return again()}
+  if(d.lx){F.locEd=null;return again()}
+  if(d.lrenok){if(locRename(d.lrenok,$('lren-in').value))again();return true}
+  if(d.ldelok){if(locDelete(d.ldelok,$('ldel-to')?.value||''))again();return true}
+  return false}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='lren-in'){e.preventDefault();document.querySelector('[data-lrenok]')?.click()}if(e.key==='Enter'&&e.target.id==='newl'){e.preventDefault();$('addl')?.click()}});
+
+(()=>{const t=document.querySelector('.top');if(!t)return;const f=()=>document.documentElement.style.setProperty('--toph',t.offsetHeight+'px');f();addEventListener('resize',f);if(window.ResizeObserver)new ResizeObserver(f).observe(t)})();
 /* ---------- Setup ---------- */
 function renderSetup(){
   $('setupout').innerHTML='<h2 class="sect">Labels and tags</h2><div class="prose"><ul><li><b>Shelves and materials:</b> printed QR labels (use the code on each item, such as SE1012). Scan them from the Scan tab.</li><li><b>Tools:</b> an on-metal NFC sticker holding the tool\'s link. Tap the phone to the tool and its page opens, ready to check out or in. Any iPhone from the XS on reads these with no app.</li><li><b>Costly tools that go missing:</b> add a Bluetooth tracker (AirTag, or ONE-KEY on Milwaukee tools) for a live location. This app records the last check-in or check-out, not where a tool is now.</li></ul></div><p class="note">'+S.items.filter(x=>x.kind==='tool'&&!x.nfc).length+' tools still need an NFC tag.</p><div class="btns"><button class="btn alt" id="copytags">Copy all tool tag links</button></div>'
   +'<h2 class="sect">People</h2><div class="chips" style="flex-wrap:wrap">'+S.people.filter(p=>!p.gone).map(p=>'<span class="chip">'+esc(p.name)+' <button style="border:0;background:none;font-size:18px" data-delp="'+esc(p.id)+'" aria-label="Remove">×</button></span>').join('')+'</div><div class="search"><input id="newp" placeholder="Add a person"><button class="btn" id="addp">Add</button></div>'
-  +'<h2 class="sect">Other locations</h2><div class="chips" style="flex-wrap:wrap">'+S.locs.filter(l=>!isArea(l)).map(l=>'<span class="chip">'+esc(l)+'</span>').join('')+'</div><div class="search"><input id="newl" placeholder="Add a truck, job site or room"><button class="btn" id="addl">Add</button></div>'
+  +locsHtml()
   +(()=>{const co={...CO0,...S.co},sups=[...new Set([...Object.keys(co.suppliers||{}),...S.items.filter(x=>x.kind==='material'&&x.vendor).map(x=>x.vendor)])].sort();F.cosup=sups.includes(F.cosup)?F.cosup:sups[0]||'';const sp=(co.suppliers||{})[F.cosup]||{};
     return '<h2 class="sect">Company details</h2><p class="note">Printed at the top of purchase orders.</p><div class="form"><label class="w">Company name<input id="co-name" value="'+esc(co.name)+'"></label><label class="w">Address<textarea id="co-address" rows="2" style="min-height:64px" placeholder="Street\nBozeman, MT 59715">'+esc(co.address)+'</textarea></label><label>Phone<input id="co-phone" value="'+esc(co.phone)+'"></label><label>Email<input id="co-email" value="'+esc(co.email)+'"></label><label class="w">Website<input id="co-web" value="'+esc(co.web||'')+'"></label></div>'
     +'<h2 class="sect">Supplier contact</h2><div class="form"><label class="w">Supplier<select id="cs-pick">'+sups.map(v=>'<option'+(v===F.cosup?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></label><label class="w">Address<textarea id="cs-address" rows="2" style="min-height:64px">'+esc(sp.address||'')+'</textarea></label><label>Phone<input id="cs-phone" value="'+esc(sp.phone||'')+'"></label><label>Email<input id="cs-email" value="'+esc(sp.email||'')+'"></label><label class="w">Our account #<input id="cs-account" value="'+esc(sp.account||'')+'"></label></div><div class="btns" style="margin-top:8px"><button class="btn alt" id="cosave">Save company and supplier details</button></div>'})()
@@ -1892,13 +1953,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-jopen],[da
 /* ---------- Routing and events ---------- */
 const VIEWS=['stock','tools','scan','reorder','job','setup','help'];
 function deep(){const h=location.hash.slice(1);return h.startsWith('item-')?byId(h.slice(5)):null}
-function view(){const h=location.hash.slice(1);if(h==='help'||h.startsWith('help-'))return 'help';if(h.startsWith('shelf-'))return 'stock';if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
+function view(){const h=location.hash.slice(1);if(h==='setup-locs')return 'setup';if(h==='help'||h.startsWith('help-'))return 'help';if(h.startsWith('shelf-'))return 'stock';if(h.startsWith('item-')){const x=deep();return x&&x.kind==='tool'?'tools':'stock'}return VIEWS.includes(h)?h:'stock'}
 function render(){const v=view();document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('.tabs a').forEach(a=>a.classList.toggle('on',a.dataset.tab===v));
   if(v==='stock')renderStock();if(v==='tools')renderTools();if(v==='reorder')renderReorder();if(v==='setup')renderSetup();if(v==='job')renderJobs();badges();renderJobList();
   $('mode').textContent='Inventory · '+(shared?'shared, live':standalone&&sb?'signing in…':'saved on this device')}
 addEventListener('hashchange',()=>{render();scrollTo(0,0);openDeep()});
-function openDeep(){const h=location.hash.slice(1);if(h.startsWith('help-')){const el=document.getElementById(h);if(el)el.scrollIntoView();return}if(h.startsWith('shelf-')){goShelf(decodeURIComponent(h.slice(6)));return}const x=deep();if(x)detail(x.id)}
-function goShelf(l){if(!S.locs.includes(l)){toast('Shelf '+l+' is not set up');return}F.loc=l;F.cat='';F.q='';if($('q'))$('q').value='';if(location.hash!=='#stock')location.hash='stock';else renderStock();setTimeout(()=>$('count')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}
+function openDeep(){const h=location.hash.slice(1);if(h==='setup-locs'){setTimeout(()=>$('locsect')?.scrollIntoView({block:'start'}),120);return}if(h.startsWith('help-')){const el=document.getElementById(h);if(el)el.scrollIntoView();return}if(h.startsWith('shelf-')){goShelf(decodeURIComponent(h.slice(6)));return}const x=deep();if(x)detail(x.id)}
+function goShelf(l){l=locNow(l);if(!S.locs.includes(l)){toast('Shelf '+l+' is not set up');return}F.loc=l;F.cat='';F.q='';if($('q'))$('q').value='';if(location.hash!=='#stock')location.hash='stock';else renderStock();setTimeout(()=>$('count')?.scrollIntoView({behavior:'smooth',block:'start'}),60)}
 
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-go]');if(!t)return;const d=t.dataset;
@@ -1940,7 +2001,7 @@ document.addEventListener('click',e=>{
   if(d.delp){if(S.people.length>1){del('people',d.delp);renderWho();renderSetup()}return}
   if(d.mode){scanMode=d.mode;document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',b===t));$('scanres').innerHTML='';return}
   if(t.id==='addp'){const v=$('newp').value.trim();if(v){put('people',{id:uid('p'),name:v});renderWho();renderSetup()}return}
-  if(t.id==='addl'){const v=$('newl').value.trim();if(v&&!S.locs.includes(v)){S.locs.push(v);if(shared)shared.doc('meta/locs').set({list:S.locs}).catch(()=>{});saveLocal();renderSetup()}return}
+  if(locClick(t))return;
   if(t.id==='reset'){if(t.textContent!=='Tap again to reset'){t.textContent='Tap again to reset';return}S=seed();saveLocal();renderWho();render();toast('Sample data restored');return}
   if(t.id==='copyjson'){navigator.clipboard?.writeText(JSON.stringify(S,null,1)).then(()=>toast('Copied'),()=>toast('Copy was blocked here'));return}
   if(t.id==='orderpdf'){orderPdf(t);return}
@@ -2011,7 +2072,7 @@ function goShared(db){shared=db;
   db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>asItem({...d.data()}));render()},()=>{});
   db.collection('people').onSnapshot(s=>{if(s.docs.length){S.people=s.docs.map(d=>({...d.data()}));renderWho()}},()=>{});
   db.collection('log').orderBy('ts','desc').limit(300).onSnapshot(s=>{S.log=s.docs.map(d=>({...d.data()}));if(view()==='setup')renderSetup()},()=>{});
-  db.doc('meta/locs').onSnapshot(s=>{if(s.exists&&Array.isArray(s.data().list))S.locs=[...s.data().list];render()},()=>{});
+  db.doc('meta/locs').onSnapshot(s=>{if(s.exists&&Array.isArray(s.data().list)){S.locs=[...s.data().list];S.locWas={...(s.data().was||{})}}render()},()=>{});
   db.doc('meta/company').onSnapshot(s=>{if(s.exists)S.co={...CO0,...s.data()};if(view()==='setup')renderSetup()},()=>{});
   render();
 }
