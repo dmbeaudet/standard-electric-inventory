@@ -11,7 +11,7 @@ if (!base || !key) { console.error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_K
 // New secret keys go in the apikey header only; legacy service_role JWTs also go in Authorization.
 const H = { apikey: key, ...(key.startsWith("eyJ") ? { Authorization: "Bearer " + key } : {}) };
 
-const TABLES = ["items", "people", "log", "meta", "jobs", "staff"];
+const TABLES = ["items", "people", "log", "meta", "jobs", "staff", "fleet_vehicles"];
 const summary = { at: new Date().toISOString(), tables: {}, prints: { total: 0, new: 0, skipped: [] } };
 
 async function getJSON(url, opts = {}) {
@@ -30,7 +30,7 @@ for (const t of TABLES) {
       if (page.length < 1000) break;
     }
   } catch (e) {
-    if (t === "jobs" && /404|PGRST205|does not exist/i.test(e.message)) { console.log("jobs table not created yet, skipping"); continue; }
+    if ((t === "jobs" || t === "fleet_vehicles") && /404|PGRST205|does not exist/i.test(e.message)) { console.log(`${t} table not created yet, skipping`); continue; }
     throw e;
   }
   await writeFile(join(out, "data", t + ".json"), JSON.stringify(rows, null, 1) + "\n");
@@ -80,7 +80,7 @@ await writeFile(join(out, "README.md"), `# Standard Electric inventory backups
 
 Written every week by the "Weekly backup" GitHub Action. Last run: ${summary.at}.
 
-- \`data/*.json\`: every row of each database table (items, people, log, meta, jobs, staff). Earlier weeks are in this branch's history.
+- \`data/*.json\`: every row of each database table (items, people, log, meta, jobs, staff, fleet_vehicles). Earlier weeks are in this branch's history.
 - \`prints/<job id>/\`: every uploaded print, copied once.
 - \`prints/<job id>/exports/\`: the job summary PDF and Excel saved with each material check (latest version; earlier versions are in this branch's history).
 
