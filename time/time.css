@@ -101,3 +101,5 @@ table.ts{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;fo
 .ef .chips .chip.big{min-height:46px}
 .pp .act{align-items:center}
 .pp .act .btn{flex:none}
+.mgrbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-left:5px solid var(--ink)}
+.mgrbar b{font:700 17px/1 "Barlow Condensed",sans-serif;margin-right:auto}

@@ -133,7 +133,8 @@ addEventListener("hashchange", () => { route(); scrollTo(0, 0); });
 function banners() {
   const b = [];
   if (demo) b.push(`<b>Demo data.</b> Not connected to the company database, so these people, jobs and hours are made up and changes stay in this browser. Viewing as <select id="demoAs" style="width:auto;min-height:32px;padding:2px 8px;font-size:14px;display:inline-block">${crewList().map((p) => `<option value="${esc(p.id)}"${p.id === me.pid ? " selected" : ""}>${esc(p.name)}${S.managers.includes(p.id) ? " (manager)" : ""}</option>`).join("")}</select>`);
-  if (missing) b.push("<b>Time keeping needs one database step.</b> In Supabase, open <b>SQL Editor</b>, click <b>New query</b>, paste the file <b>supabase/time.sql</b> from the repo, and click <b>Run</b>. Then reload this page.");
+  if (missing) b.push("<b>Time keeping needs one database step.</b> In Supabase, open <b>SQL Editor</b>, click <b>New query</b>, paste the file <b>supabase/time.sql</b> from the repo, and click <b>Run</b>. Then reload this page. The manager screens (Team and PTO &amp; sick) show up after that.");
+  else if (!demo && !S.managers.length) b.push(`<b>No time-keeping manager yet.</b> The manager screens (everyone's hours, adding PTO and sick hours) only show for managers. <button class="btn blue sm" data-claim style="margin-top:6px">Make me the manager</button>`);
   else if (!demo && !me.pid) b.push(`<b>${esc(me.name)} is not on the crew list yet.</b> Time still saves under your email, but ask the office to add you on Jobs and crew &gt; Crew (with this email) so your hours line up with the schedule.`);
   $("#banner").innerHTML = b.map((x) => `<div class="banner">${x}</div>`).join("");
 }
@@ -170,6 +171,7 @@ function renderMe(v) {
       <button class="tile${sick < 0 ? " neg" : ""}" style="--c:var(--red)" data-hist="${esc(k)}|sick"><span class="k">Sick left</span><span class="v">${fH(sick)}<small>h</small></span><span class="s">≈ ${fH(r2(sick / S.cfg.day))} days</span></button>
       <a class="tile" style="--c:var(--blue)" href="#/log"><span class="k">This week</span><span class="v">${fH(wkHrs)}<small>h</small></span><span class="s">${wkWork > S.cfg.otWeek ? `<b style="color:var(--red)">${fH(wkWork - S.cfg.otWeek)} h overtime</b>` : `${fH(Math.max(0, S.cfg.otWeek - wkWork))} h to ${S.cfg.otWeek}`}</span></a>
     </div>
+    ${me.mgr ? `<div class="card mgrbar"><b>Manager</b><a class="btn alt sm" href="#/team">Team timesheets</a><a class="btn alt sm" href="#/pto">Add PTO / sick hours</a></div>` : ""}
     <div class="card ef" id="ef">${formHtml(UI.f)}</div>`;
   // this week, newest day first; past weekdays with nothing get a reminder row
   const days = range(wk, addDays(wk, 6)).filter((d) => d <= today() || entOn(k, d).length).reverse();
@@ -475,6 +477,15 @@ async function setManager(email, on) {
   toast(on ? "Added as a manager" : "No longer a manager");
 }
 
+async function claimMgr() {
+  const { data, error } = await sb.rpc("claim_time_manager");
+  if (error) return toast(/function|schema cache/i.test(error.message) ? "Run the newest supabase/time.sql in Supabase first" : "Could not: " + error.message, 6000);
+  const { data: m } = await sb.from("time_managers").select("email"); S.managers = (m || []).map((r) => r.email.toLowerCase());
+  me.mgr = S.managers.includes(me.email);
+  toast(me.mgr ? "You are the manager. Team and PTO & sick are on the bottom bar." : "Someone else is already the manager", 5000);
+  route();
+}
+
 /* =================== EXCEL =================== */
 function loadScript(src) { return new Promise((ok, no) => { const el = document.createElement("script"); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); }); }
 async function xl() { if (!window.ExcelJS) await loadScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"); return new ExcelJS.Workbook(); }
@@ -538,7 +549,7 @@ async function exportLog(pid) {
 
 /* =================== events =================== */
 document.addEventListener("click", (e) => {
-  const t = e.target.closest("[data-act],[data-fday],[data-fhrs],[data-fmode],[data-fjob],[data-fkind],[data-fcat],[data-fsave],[data-fdel],[data-ent],[data-copyday],[data-hist],[data-ly],[data-xlog],[data-tv],[data-td],[data-cell],[data-addfor],[data-xteam],[data-ftj],[data-grant],[data-grantall],[data-gtype],[data-gq],[data-grantsave],[data-grantdel],[data-savecfg]");
+  const t = e.target.closest("[data-act],[data-fday],[data-fhrs],[data-fmode],[data-fjob],[data-fkind],[data-fcat],[data-fsave],[data-fdel],[data-ent],[data-copyday],[data-hist],[data-ly],[data-xlog],[data-tv],[data-td],[data-cell],[data-addfor],[data-xteam],[data-ftj],[data-grant],[data-grantall],[data-gtype],[data-gq],[data-grantsave],[data-grantdel],[data-savecfg],[data-claim]");
   if (!t) return;
   const d = t.dataset;
   if (d.act === "close") { closeEditSheet(); return closeSheet(); }
@@ -567,6 +578,7 @@ document.addEventListener("click", (e) => {
   if (d.gq) { $("#gHours").value = d.gq; return; }
   if (d.grantsave) return saveGrant(d.grantsave);
   if (d.grantdel) { if (!t.dataset.sure) { t.dataset.sure = 1; t.textContent = "tap again to remove"; return; } const g = S.grants.find((x) => x.id === d.grantdel); drop("grants", d.grantdel); toast("Removed"); return histSheet(g.pid, g.type); }
+  if (d.claim !== undefined) return claimMgr();
   if (d.savecfg !== undefined) {
     const lines = (id) => [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))];
     S.cfg = { ...S.cfg, day: +$("#cDay").value || 8, otWeek: +$("#cOt").value || 40, workTypes: lines("#cWork"), general: lines("#cGen"), training: lines("#cTr") };

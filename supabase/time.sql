@@ -73,5 +73,17 @@ insert into public.time_managers (email)
   select lower(email) from public.staff where name ilike 'dave%'
   on conflict do nothing;
 
+-- If nobody is a manager yet, the first staff member to tap "Make me the manager" in the app becomes one.
+create or replace function public.claim_time_manager() returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_staff() and not exists (select 1 from public.time_managers) then
+    insert into public.time_managers (email) values (lower(auth.jwt() ->> 'email')) on conflict do nothing;
+  end if;
+  return public.is_time_manager();
+end $$;
+revoke all on function public.claim_time_manager() from public, anon;
+grant execute on function public.claim_time_manager() to authenticated;
+
 -- Check: this should list at least one email. If it is empty, add yours with the insert line above.
 select email as time_managers from public.time_managers;
