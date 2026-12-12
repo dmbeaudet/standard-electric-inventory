@@ -28,8 +28,42 @@
 html,body{margin:0;height:100%}
 body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-ui,sans-serif;color:var(--ink);
   -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;overflow-x:hidden;
-  display:flex;align-items:center;justify-content:center;
-  padding:calc(env(safe-area-inset-top,0px) + 14px) 12px calc(env(safe-area-inset-bottom,0px) + 14px)}
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 12px 0}
+/* surface-mounted: the enclosure stands off the plywood, feeder conduit leaves the bottom and runs off screen */
+.mount{min-height:calc(100dvh - env(safe-area-inset-top,0px) - 14px);display:flex;flex-direction:column;align-items:center}
+.can{position:relative;width:min(100%,420px)}
+.can .box{width:100%}
+.depth{position:absolute;left:2px;right:2px;bottom:-11px;height:20px;border-radius:0 0 6px 6px;z-index:-1;
+  background:linear-gradient(180deg,#4a4d4c 0,#6f7371 50%,#8d9190 80%,#5f6361);
+  box-shadow:0 2px 2px rgba(0,0,0,.5),inset 0 -1px 0 rgba(255,255,255,.25)}
+.run{position:relative;flex:1 0 140px;width:44px;margin-top:11px;align-self:flex-start;
+  margin-left:calc(50% - 44px - min(46vw,195px) * .42);z-index:0}
+/* 1-1/2" EMT: galvanized steel, 1.74" OD at panel scale */
+.emt{position:absolute;left:0;right:0;top:20px;bottom:0;
+  background:linear-gradient(90deg,#5c605f 0,#8d9190 12%,#c9ccca 30%,#f2f3f0 38%,#b8bcba 50%,#8e9290 72%,#6a6e6c 90%,#4a4d4c);
+  box-shadow:10px 8px 12px rgba(15,8,0,.45),4px 3px 4px rgba(15,8,0,.35)}
+.emt::after{content:"";position:absolute;inset:0;opacity:.35;mix-blend-mode:multiply;
+  background:repeating-linear-gradient(180deg,transparent 0 37px,rgba(70,60,50,.25) 37px 39px,transparent 39px 90px)}
+/* compression connector: body nut against the knockout, then the gland nut on the tube */
+.conn{position:absolute;left:-7px;right:-7px;top:-2px;height:13px;border-radius:2px;z-index:1;
+  background:linear-gradient(90deg,#6d6f6b,#b2b3ad 25%,#e0e0da 35%,#9d9e98 55%,#7b7c77 80%,#5a5b57);
+  box-shadow:0 2px 2px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.4)}
+.conn::before,.conn::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.35)}
+.conn::before{left:33%}.conn::after{left:66%}
+.gland{position:absolute;left:-5px;right:-5px;top:11px;height:13px;border-radius:2px 2px 4px 4px;z-index:1;
+  background:repeating-linear-gradient(90deg,rgba(0,0,0,.18) 0 1px,transparent 1px 4px),
+    linear-gradient(90deg,#6a6b67,#adaea8 25%,#dcdcd6 36%,#9a9b95 56%,#777873 80%,#575854);
+  box-shadow:0 2px 3px rgba(0,0,0,.45),inset 0 -1px 0 rgba(0,0,0,.3)}
+/* two-hole strap within 3 ft of the box (NEC 358.30(A)) */
+.strap{position:absolute;left:-17px;right:-17px;top:78px;height:14px;z-index:1}
+.strap .band{position:absolute;left:12px;right:12px;top:0;bottom:0;border-radius:6px 6px 0 0;
+  background:linear-gradient(180deg,#e6e7e3,#b0b2ae 45%,#8a8c88);box-shadow:3px 4px 4px rgba(0,0,0,.45),inset 0 1px 0 #fff}
+.strap .ft{position:absolute;top:2px;width:15px;height:12px;border-radius:2px;
+  background:linear-gradient(180deg,#d9dad6,#a2a4a0);box-shadow:2px 3px 3px rgba(0,0,0,.4)}
+.strap .ft.l{left:0}.strap .ft.r{right:0}
+.strap .ft::after{content:"";position:absolute;left:3px;top:2px;width:8px;height:8px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#f0eee8,#8d8b85 60%,#54524d);box-shadow:0 1px 1px rgba(0,0,0,.5)}
+
 /* plywood backboard */
 .ply{position:fixed;inset:0;z-index:-1;background:
   radial-gradient(ellipse 60% 18% at 30% 20%,rgba(70,44,20,.35),transparent 70%),
@@ -134,6 +168,7 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 <body>
 <div class="ply" aria-hidden="true"><svg><filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".18 .006" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .3  0 0 0 0 .2  0 0 0 0 .1  0 0 0 .9 0"/></filter><rect width="100%" height="100%" filter="url(#grain)"/></svg></div>
 
+<div class="mount"><div class="can"><span class="depth" aria-hidden="true"></span>
 <main class="box" aria-label="Standard Electric breaker panel">
   <div class="front">
     <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
@@ -196,6 +231,11 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
     <p class="hint">flip a breaker</p>
   </div>
 </main>
+</div>
+<!-- feeder: 1-1/2" EMT, compression connector in the bottom knockout (locknut and insulating bushing inside, NEC 300.4(G)), strap within 3 ft (358.30(A)) -->
+<div class="run" aria-hidden="true"><span class="emt"></span><span class="conn"></span><span class="gland"></span>
+  <span class="strap"><span class="band"></span><span class="ft l"></span><span class="ft r"></span></span></div>
+</div>
 
 <div class="spark" id="spark"></div>
 <div class="fade" id="fade"></div>
