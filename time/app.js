@@ -61,7 +61,7 @@ const isWork = (e) => e.kind !== "pto" && e.kind !== "sick";
 
 /* ---------- state and storage ---------- */
 const CFG0 = {
-  id: "time", day: 8, otWeek: 40,
+  id: "time", day: 10, otWeek: 40,
   workTypes: ["Residential", "Commercial", "Industrial", "Service and repair", "Low voltage and data", "Solar and generators"],
   general: ["Shop and warehouse", "Supply run", "Travel", "Office", "Estimating", "Truck and tool upkeep", "Meeting", "Holiday"],
   training: ["Apprenticeship class", "Continuing ed (CE)", "Safety training", "Code update", "Manufacturer training"],
@@ -69,7 +69,7 @@ const CFG0 = {
 let S = { people: [], jobs: [], asg: [], ent: [], grants: [], cfg: { ...CFG0 }, managers: [], staff: [] };
 let sb = null, me = { email: "", name: "", pid: "", mgr: false }, demo = false, missing = false;
 const TBL = { ent: "time_entries", grants: "pto_grants" };
-const LS = "se.time.demo.v1";
+const LS = "se.time.demo.v2";
 
 function saveDemo() { if (demo) try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} }
 function put(key, obj) {
@@ -210,7 +210,7 @@ function formHtml(f, opts = {}) {
     + (dayChips.includes(f.date) ? "" : chip("data-fday", f.date, dayShort(f.date), true))
     + `<label class="chip" style="position:relative">Other date…<input type="date" id="fDate" value="${esc(f.date)}" max="${addDays(today(), 60)}" style="position:absolute;inset:0;opacity:0;min-height:0"></label></div>`;
   h += `<div class="lbl">Hours <button type="button" class="linkbtn" style="text-transform:none;letter-spacing:0;margin-left:6px;font-family:Barlow" data-fmode="${f.mode === "h" ? "se" : "h"}">${f.mode === "h" ? "Use start and end time" : "Just type hours"}</button></div>`;
-  if (f.mode === "h") h += `<div class="hrsrow">${[S.cfg.day, 10, 4, 2].filter((x, i, a) => a.indexOf(x) === i).map((n) => chip("data-fhrs", n, n, +f.hours === n, "big")).join("")}<input id="fHours" type="number" inputmode="decimal" step="0.25" min="0" max="24" value="${esc(f.hours)}" aria-label="Hours"></div>`;
+  if (f.mode === "h") h += `<div class="hrsrow">${[S.cfg.day, 10, 8, 4, 2].filter((x, i, a) => a.indexOf(x) === i).map((n) => chip("data-fhrs", n, n, +f.hours === n, "big")).join("")}<input id="fHours" type="number" inputmode="decimal" step="0.25" min="0" max="24" value="${esc(f.hours)}" aria-label="Hours"></div>`;
   else h += `<div class="serow"><label>Start<input id="fStart" type="time" value="${esc(f.start)}"></label><label>End<input id="fEnd" type="time" value="${esc(f.end)}"></label><label>Break (min)<input id="fBrk" type="number" inputmode="numeric" step="5" min="0" value="${esc(f.brk)}"></label></div><p class="note" style="margin:6px 0 0">= <b id="fSeH">${fH(seHours(f))}</b> hours</p>`;
   h += `<div class="lbl">For</div><div class="chips">`
     + jobIds.map((id) => chip("data-fjob", id, esc(jobById(id).name) + (sched.includes(id) ? ` <small>Scheduled</small>` : ""), f.kind === "job" && f.jobId === id, "job", `--c:${jobColor(id)}`)).join("")
@@ -583,7 +583,7 @@ document.addEventListener("click", (e) => {
   if (d.claim !== undefined) return claimMgr();
   if (d.savecfg !== undefined) {
     const lines = (id) => [...new Set($(id).value.split("\n").map((s) => s.trim()).filter(Boolean))];
-    S.cfg = { ...S.cfg, day: +$("#cDay").value || 8, otWeek: +$("#cOt").value || 40, workTypes: lines("#cWork"), general: lines("#cGen"), training: lines("#cTr") };
+    S.cfg = { ...S.cfg, day: +$("#cDay").value || 10, otWeek: +$("#cOt").value || 40, workTypes: lines("#cWork"), general: lines("#cGen"), training: lines("#cTr") };
     saveCfg(); toast("Settings saved"); return;
   }
 });
