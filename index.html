@@ -135,13 +135,22 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 .L .bk .st.off{right:0}.L .bk .st.on{left:0}
 .R .bk .st.off{left:0}.R .bk .st.on{right:0}
 .is-on .bk .st.off{display:none}.is-on .bk .st.on{display:flex}
-.main .bk .st.on{display:flex;left:0}
+.main .bk .st.on{display:flex;left:0}.main .bk .st.off{right:0;display:none}
+.main.is-off .bk .st.on{display:none}.main.is-off .bk .st.off{display:flex}
 /* OFF = handle toward the outside edge, ON = toward the center */
 .L .bk .hd{transform:translateX(4px)}
 .R .bk .hd{transform:translateX(34px)}
 .L.is-on .bk .hd{transform:translateX(34px)}
 .R.is-on .bk .hd{transform:translateX(4px)}
 .main .bk .hd{transform:translateX(56px)}
+.main.is-off .bk .hd{transform:translateX(4px)}
+.main .bk{all:unset;position:relative;z-index:1;width:96px;height:42px;border-radius:3px;cursor:pointer;
+  background:linear-gradient(180deg,#363634,#242423 18%,#1d1d1c 80%,#141413);box-shadow:inset 0 1px 0 rgba(255,255,255,.16),inset 0 -1px 0 rgba(0,0,0,.6),0 2px 3px rgba(0,0,0,.7)}
+.main .bk:focus-visible{outline:2px solid #ffcf5a;outline-offset:2px}
+/* room lights: main OFF fades the whole scene down, still visible */
+.room{position:fixed;inset:0;z-index:40;pointer-events:none;opacity:0;transition:opacity 1.4s ease;
+  background:radial-gradient(ellipse 80% 60% at 50% 35%,rgba(6,8,14,.62),rgba(3,4,8,.8))}
+body.dark .room{opacity:1}
 .L .bk{grid-column:2}.R .bk{grid-column:3}
 .ckt:active .bk,.ckt:focus-visible .bk{outline:2px solid #ffcf5a;outline-offset:2px}
 
@@ -213,9 +222,9 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 
     <div class="sticker"><img src="logo.png" alt="Standard Electric Company, Bozeman, Montana"></div>
 
-    <div class="main" aria-hidden="true">
+    <div class="main">
       <span class="lbl">MAIN</span>
-      <div class="bk"><span class="ch"><span class="st on">ON</span></span><span class="hd" style="width:36px">200</span></div>
+      <button class="bk" id="mainbk" type="button" aria-label="Main breaker, on. Tap to turn the lights off" aria-pressed="true"><span class="ch"><span class="st on">ON</span><span class="st off">OFF</span></span><span class="hd" style="width:36px">200</span></button>
       <span class="lbl">200A</span>
     </div>
 
@@ -233,6 +242,7 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
   <span class="strap"><span class="band"></span><span class="ft l"></span><span class="ft r"></span></span></div>
 </div>
 
+<div class="room" aria-hidden="true"></div>
 <div class="spark" id="spark"></div>
 <div class="fade" id="fade"></div>
 
@@ -280,6 +290,16 @@ rows.addEventListener('click',e=>{
   setTimeout(()=>document.getElementById('fade').classList.add('go'),420);
   setTimeout(()=>{location.href=b.dataset.href},950);
 });
+// main breaker: room lights off / on
+const mainEl=document.querySelector('.main'),mainBk=document.getElementById('mainbk');
+mainBk.addEventListener('click',()=>{
+  const off=!mainEl.classList.contains('is-off');
+  mainEl.classList.toggle('is-off',off);document.body.classList.toggle('dark',off);clack();
+  mainBk.setAttribute('aria-pressed',String(!off));
+  mainBk.setAttribute('aria-label','Main breaker, '+(off?'off. Tap to turn the lights on':'on. Tap to turn the lights off'));
+  try{sessionStorage.setItem('se-main-off',off?'1':'')}catch(e){}
+});
+try{if(sessionStorage.getItem('se-main-off')){mainEl.classList.add('is-off');document.body.classList.add('dark');mainBk.setAttribute('aria-pressed','false')}}catch(e){}
 // coming back (Back button / swipe): reset the panel
 addEventListener('pageshow',()=>{busy=false;document.getElementById('fade').classList.remove('go');
   document.querySelectorAll('.ckt.is-on').forEach(b=>b.classList.remove('is-on'))});
