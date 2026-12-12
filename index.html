@@ -84,15 +84,15 @@ body{min-height:100dvh;background:#6e5236;font-family:"Barlow Condensed",system-
 /* the uncovered half of the slot shows the state, like the flag on a real breaker */
 .bk .st{position:absolute;top:0;bottom:0;width:50%;display:flex;align-items:center;justify-content:center;font:700 9px/1 "Barlow Condensed";letter-spacing:.06em}
 .bk .st.off{color:#d9d5ca}.bk .st.on{color:#fff;background:#c2382b;border-radius:1px;display:none}
-.L .bk .st.off{left:0}.L .bk .st.on{right:0}
-.R .bk .st.off{right:0}.R .bk .st.on{left:0}
+.L .bk .st.off{right:0}.L .bk .st.on{left:0}
+.R .bk .st.off{left:0}.R .bk .st.on{right:0}
 .is-on .bk .st.off{display:none}.is-on .bk .st.on{display:flex}
 .main .bk .st.on{display:flex;right:0}
-/* OFF = handle toward the middle, ON = toward the outside */
-.L .bk .hd{transform:translateX(34px)}
-.R .bk .hd{transform:translateX(4px)}
-.L.is-on .bk .hd{transform:translateX(4px)}
-.R.is-on .bk .hd{transform:translateX(34px)}
+/* OFF = handle toward the outside edge, ON = toward the center */
+.L .bk .hd{transform:translateX(4px)}
+.R .bk .hd{transform:translateX(34px)}
+.L.is-on .bk .hd{transform:translateX(34px)}
+.R.is-on .bk .hd{transform:translateX(4px)}
 .main .bk .hd{transform:translateX(4px)}
 .L .bk{grid-column:2}.R .bk{grid-column:3}
 .ckt:active .bk,.ckt:focus-visible .bk{outline:2px solid #ffcf5a;outline-offset:2px}
