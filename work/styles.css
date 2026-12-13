@@ -162,3 +162,38 @@ dl.info dd{margin:0}
 @media (min-width:700px){.md{min-height:110px;font-size:13px;padding:6px}.md .n{font-size:17px}}
 .joblist{max-height:min(46dvh,420px);overflow-y:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--card)}
 .joblist .pick:last-child{border-bottom:0}
+
+/* plan: gantt + capacity */
+.gantt{--cw:58px;--nw:150px;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card);-webkit-overflow-scrolling:touch}
+.gantt .gh,.gantt .gr{display:grid;grid-template-columns:var(--nw) calc(var(--n) * var(--cw));min-width:calc(var(--nw) + var(--n) * var(--cw));color:var(--ink);text-decoration:none}
+.gantt .gn{position:sticky;left:0;z-index:2;background:var(--card);border-right:1px solid var(--line);padding:6px 8px;display:flex;flex-direction:column;justify-content:center;min-height:46px}
+.gantt .gn .nm{font-weight:600;font-size:14px;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gantt .gn .mt{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gantt .gh .gn,.gantt .gh .gt{background:var(--steel);min-height:32px}
+.gantt .gh .gt{display:grid;grid-template-columns:repeat(var(--n),var(--cw))}
+.gantt .gh .gt div{font:700 12.5px/32px "Barlow Condensed",sans-serif;text-align:center;border-left:1px solid var(--line)}
+.gantt .gh .gt div.now{background:var(--ink);color:var(--bg)}
+.gantt .gr{border-top:1px solid var(--line)}
+.gantt .gr .gt{position:relative;background:repeating-linear-gradient(90deg,transparent 0 calc(var(--cw) - 1px),var(--line) calc(var(--cw) - 1px) var(--cw))}
+.gantt .tl{position:absolute;top:0;bottom:0;width:2px;background:var(--red);opacity:.6;z-index:1}
+.gantt .bar{position:absolute;top:9px;bottom:9px;min-width:6px;border-radius:6px;background:var(--c);color:#fff;font:600 12.5px/1 Barlow,sans-serif;display:flex;align-items:center;padding:0 7px;white-space:nowrap;overflow:hidden;box-shadow:0 1px 1px rgba(0,0,0,.2)}
+.gantt .bar.bid{background:repeating-linear-gradient(135deg,var(--c) 0 6px,color-mix(in srgb,var(--c) 55%,#fff) 6px 12px);color:#fff;text-shadow:0 0 3px rgba(0,0,0,.6)}
+.gantt .bar.hold{opacity:.45}
+.gantt .bar.open{border-radius:6px 0 0 6px;background:linear-gradient(90deg,var(--c),transparent);color:var(--ink);overflow:visible}
+.gantt .gsep{padding:8px 10px 4px;font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);border-top:2px solid var(--line);min-width:calc(var(--nw) + var(--n) * var(--cw))}
+.gantt .cap .gn{min-height:38px}
+.gantt .gt.cols{display:grid;grid-template-columns:repeat(var(--n),var(--cw));background:none}
+.gantt .gt.cols>div{border-left:1px solid var(--line);text-align:center;font:700 16px/1.1 "Barlow Condensed",sans-serif;display:flex;flex-direction:column;justify-content:center}
+.gantt .gt.cols>div small{font:500 10.5px/1.1 Barlow,sans-serif;color:var(--mut)}
+.gantt .gt.cols>div.over{background:var(--redbg);color:var(--red)}
+.gantt .gt.cols>div.mut{color:var(--mut);font-weight:600}
+.gantt .chart .gn{min-height:90px}
+.gantt .chart .gt.cols>div{flex-direction:row;align-items:flex-end;justify-content:center;gap:3px;padding:6px 0 4px;height:90px}
+.gantt .cb{width:14px;border-radius:3px 3px 0 0;min-height:2px}
+.gantt .cb.need{background:var(--blue)}
+.gantt .cb.need.over{background:var(--red)}
+.gantt .cb.avail{background:color-mix(in srgb,var(--mut) 45%,transparent)}
+.gantt .k{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 3px 0 0;vertical-align:-1px}
+.gantt .k.need{background:var(--blue)}
+.gantt .k.avail{background:color-mix(in srgb,var(--mut) 45%,transparent);margin-left:6px}
+@media (min-width:900px){.gantt{--cw:54px;--nw:200px}}
