@@ -137,10 +137,13 @@ const telHref = (p) => "tel:" + String(p).replace(/[^\d+]/g, "");
 const UI = { bids: true, day: today(), view: matchMedia("(min-width:700px)").matches ? "week" : "day", jf: "Working", jq: "", tq: "" };
 function route() {
   const h = location.hash.replace(/^#\/?/, "") || "schedule";
-  const [page, arg] = h.split("/");
-  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (page === "job" ? "jobs" : page)));
+  const [page, arg, sub] = h.split("/");
+  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === (page === "job" || page === "dash" ? "jobs" : page)));
+  document.body.classList.remove("widepage");
   const v = $("#view");
   if (page === "jobs") renderJobs(v);
+  else if (page === "dash") renderDash(v);
+  else if (page === "job" && sub === "perf") renderJobPerf(v, decodeURIComponent(arg || ""));
   else if (page === "job") renderJob(v, decodeURIComponent(arg || ""));
   else if (page === "crew") renderCrew(v);
   else if (page === "tools") renderTools(v);
@@ -365,7 +368,7 @@ function renderJobs(v) {
   const d = today(), I = dayInfo(d), q = UI.jq.toLowerCase();
   const L = S.jobs.filter(F[UI.jf]).filter((j) => !q || [j.name, j.customer, j.address, j.contact].join(" ").toLowerCase().includes(q))
     .sort((a, b) => (I.byJ[b.id]?.length || 0) - (I.byJ[a.id]?.length || 0) || (b.updated || 0) - (a.updated || 0));
-  v.innerHTML = `<div class="head"><span class="tape">Active jobs</span><span class="sp"></span><button class="btn blue sm" data-newjob>+ New job</button></div>
+  v.innerHTML = `<div class="head"><span class="tape">Active jobs</span>${jobsSeg("list")}<span class="sp"></span><button class="btn blue sm" data-newjob>+ New job</button></div>
     <div class="search"><input id="jq" type="search" placeholder="Search jobs, customers, addresses" value="${esc(UI.jq)}"></div>
     <div class="chips">${Object.keys(F).map((k) => `<button class="chip${UI.jf === k ? " on" : ""}" data-jf="${k}">${k} · ${S.jobs.filter(F[k]).length}</button>`).join("")}</div>
     <div class="list" id="jrows">${L.map((j) => { const crew = [...new Set((I.byJ[j.id] || []).map((a) => a.pid))], tools = toolsAt(j).length, mats = (j.site || []).length;
@@ -384,7 +387,7 @@ function renderJob(v, id) {
     ["Lead", lead ? lvBadge(lead) + " " + esc(lead.name) : ""], ["Start", j.start ? esc(dayShort(j.start)) : ""], ["Duration", +j.days ? +j.days + " workdays (estimate)" : ""], ["Finish", jobEnd(j) ? esc(dayShort(jobEnd(j))) + (j.end ? "" : " (from duration)") : ""], ["Crew size", +j.need ? +j.need + " per day" : ""],
     ["Quote", +j.amount ? "$" + Math.round(j.amount).toLocaleString() : ""], ["Site notes", esc(j.siteNotes).replace(/\n/g, "<br>")], ["Notes", esc(j.notes).replace(/\n/g, "<br>")]].filter((r) => r[1]);
   v.innerHTML = `<p style="margin:0 0 6px"><a href="#/jobs" style="text-decoration:none">‹ All jobs</a></p>
-    <div class="head" style="margin-bottom:6px"><h1 style="font-size:30px">${esc(j.name)}</h1>${statusTag(j)}<span class="sp"></span><button class="btn sm alt" data-editjob="${esc(j.id)}">Edit</button></div>
+    <div class="head" style="margin-bottom:6px"><h1 style="font-size:30px">${esc(j.name)}</h1>${statusTag(j)}<span class="sp"></span>${jobSeg(j, "info")}<button class="btn sm alt" data-editjob="${esc(j.id)}">Edit</button></div>
     <div class="two"><div>
       <div class="map">${j.address ? `<iframe title="Map of ${esc(j.address)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="${esc(mapsEmbed(j.address))}"></iframe>` : `<div class="nomap">Add the job address to see the map and directions.</div>`}</div>
       ${j.address ? `<div class="btns" style="margin:10px 0 4px"><a class="btn blue" style="flex:1" href="${esc(mapsDir(j.address))}" target="_blank" rel="noopener">Directions</a><a class="btn alt" href="${esc(mapsOpen(j.address))}" target="_blank" rel="noopener">Open in Google Maps</a></div>` : ""}
@@ -463,13 +466,16 @@ function sendMatsSheet(jobId) {
     <div class="list" id="sml">${M.map((x) => `<div class="pick" data-name="${esc((x.name + " " + (x.part || "") + " " + (x.cat || "")).toLowerCase())}"><span class="grow">${esc(x.name)}<div class="mt">${fmtQ(+x.qty || 0)} ${esc(x.unit || "ea")} in ${esc(x.loc || "shop")}</div></span><input type="number" inputmode="decimal" min="0" placeholder="0" data-mq="${esc(x.id)}" aria-label="How many ${esc(x.name)}"></div>`).join("") || `<div class="empty">No materials in the inventory yet.</div>`}</div>
     <div class="btns" style="margin-top:12px"><button class="btn blue wide" data-matsave="${esc(jobId)}">Send to job</button></div>`);
 }
+// What each job has used from shop stock at the item's cost (for job cost). Jobs from before the ledger start from what is on site.
+function matLedger(j) { if (!Array.isArray(j.matLog)) j.matLog = (j.site || []).map((m) => ({ at: m.at || Date.now(), itemId: m.itemId, name: m.name, unit: m.unit, qty: m.qty, cost: +(S.items.find((i) => i.id === m.itemId) || {}).cost || 0 })); else j.matLog = [...j.matLog]; return j.matLog; }
 function sendMats(jobId, list) {
-  const j = { ...jobById(jobId) }; j.site = [...(j.site || [])].map((m) => ({ ...m }));
+  const j = { ...jobById(jobId) }; matLedger(j); j.site = [...(j.site || [])].map((m) => ({ ...m }));
   let low = [];
   list.forEach(([id, q]) => {
     const x = S.items.find((i) => i.id === id); if (!x || !(q > 0)) return;
     const have = +x.qty || 0; if (q > have) low.push(x.name);
     put("items", { ...x, qty: Math.max(0, have - q) }); logMove(x, "use", q, j.name);
+    j.matLog.push({ at: Date.now(), itemId: id, name: x.name, unit: x.unit || "ea", qty: q, cost: +x.cost || 0, by: me.name });
     const m = j.site.find((s) => s.itemId === id);
     if (m) { m.qty += q; m.at = Date.now(); m.by = me.name; } else j.site.push({ itemId: id, name: x.name, unit: x.unit || "ea", qty: q, at: Date.now(), by: me.name });
   });
@@ -483,10 +489,11 @@ function matBackSheet(jobId, itemId) {
     <div class="btns" style="margin-top:12px"><button class="btn blue" style="flex:1" data-matret="${esc(jobId)}|${esc(itemId)}">Return to shop</button><button class="btn alt" data-matused="${esc(jobId)}|${esc(itemId)}">All used, clear it</button></div>`);
 }
 function matBack(jobId, itemId, q, usedUp) {
-  const j = { ...jobById(jobId) }; j.site = (j.site || []).map((m) => ({ ...m }));
+  const j = { ...jobById(jobId) }; matLedger(j); j.site = (j.site || []).map((m) => ({ ...m }));
   const m = j.site.find((s) => s.itemId === itemId); if (!m) return;
   const x = S.items.find((i) => i.id === itemId);
-  if (!usedUp) { q = Math.min(Math.max(0, +q || 0), m.qty); if (x && q) { put("items", { ...x, qty: (+x.qty || 0) + q }); logMove(x, "return", q, j.name); } m.qty -= q; }
+  if (!usedUp) { q = Math.min(Math.max(0, +q || 0), m.qty); if (x && q) { put("items", { ...x, qty: (+x.qty || 0) + q }); logMove(x, "return", q, j.name); }
+    if (q) { const last = [...j.matLog].reverse().find((l) => l.itemId === itemId && l.qty > 0); j.matLog.push({ at: Date.now(), itemId, name: m.name, unit: m.unit, qty: -q, cost: last ? +last.cost || 0 : +(x || {}).cost || 0, by: me.name }); } m.qty -= q; }
   if (usedUp || m.qty <= 0) j.site = j.site.filter((s) => s !== m);
   j.updated = Date.now(); put("jobs", j); closeSheet();
   toast(usedUp ? m.name + " cleared from the job" : fmtQ(q) + " " + m.unit + " back in the shop"); route();
@@ -661,10 +668,12 @@ async function pull() {
   S.cfg = cfgFrom(m?.data);
   const { data: lm } = await sb.from("meta").select("id,data").eq("id", "locs").maybeSingle();
   S.locs = Array.isArray(lm?.data?.list) ? lm.data.list : [];
+  if (PF.ready) await loadPerf(); // job hours for the dashboard, once it has been opened
 }
 function live() {
   const map = { people: "people", jobs: "jobs", items: "items", crew_assign: "asg" };
   sb.channel("work").on("postgres_changes", { event: "*", schema: "public" }, (p) => {
+    if (perfLive(p)) return;
     if (p.table === "meta") { if (p.new?.id === "crew") { S.cfg = cfgFrom(p.new.data); refresh(); } if (p.new?.id === "locs" && Array.isArray(p.new.data?.list)) { S.locs = p.new.data.list; refresh(); } return; }
     const k = map[p.table]; if (!k) return;
     if (p.eventType === "DELETE") S[k] = S[k].filter((x) => x.id !== p.old.id);
