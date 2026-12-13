@@ -114,3 +114,7 @@ GitHub's free plan for private repos includes 2,000 Action minutes a month; a ba
 ## Time keeping (business suite preview)
 
 Run `supabase/time.sql` once in Supabase (SQL Editor > New query > paste > Run). It creates `time_entries`, `pto_grants` and `time_managers`, and makes anyone on the staff list named Dave the first manager. Add other managers in the app under Team > ⚙.
+
+## Job performance dashboard (business suite preview)
+
+After `time.sql`, run `supabase/jobcost.sql` once the same way. It creates `job_costs` (contract, budgets, rentals and other direct costs, labor $/hour by level; Time keeping managers only) and `job_hours()`, which lets crew see weekly hours per job without seeing anyone's time entries or any dollars. The dashboard is Jobs and crew > Jobs > Dashboard.
