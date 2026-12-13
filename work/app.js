@@ -46,7 +46,12 @@ const WORKING = ["Awarded", "In progress"];
 const jobById = (id) => S.jobs.find((j) => j.id === id);
 const PALETTE = ["#1d5bbf", "#cf2a1f", "#1d7a3a", "#b7791f", "#7b3fb5", "#0f7f86", "#c2417a", "#4a5560", "#8a6d1f", "#2f6f4f"];
 function jobColor(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
-const onSchedule = (j, d) => WORKING.includes(j.status) && (!j.start || j.start <= d) && (!j.end || j.end >= d);
+const isWorkday = (d) => { const g = parseD(d).getDay(); return g >= 1 && g <= (S.cfg.saturday ? 6 : 5); };
+// n-th workday counting the start as day 1 (weekends skipped, and Saturday too unless it is turned on)
+function addWorkdays(start, n) { let d = start, k = isWorkday(d) ? 1 : 0; while (k < n) { d = addDays(d, 1); if (isWorkday(d)) k++; } return d; }
+// Finish date: the one typed in, else start plus the estimated duration in workdays
+const jobEnd = (j) => j.end || (j.start && +j.days > 0 ? addWorkdays(j.start, +j.days) : "");
+const onSchedule = (j, d) => WORKING.includes(j.status) && (!j.start || j.start <= d) && (!jobEnd(j) || jobEnd(j) >= d);
 
 /* ---------- tools and materials ---------- */
 const isTool = (x) => x.kind === "tool" || x.cat === "Tools";
@@ -124,7 +129,7 @@ const mapsEmbed = (a) => "https://maps.google.com/maps?q=" + enc(a) + "&z=15&out
 const telHref = (p) => "tel:" + String(p).replace(/[^\d+]/g, "");
 
 /* ---------- router ---------- */
-const UI = { day: today(), view: matchMedia("(min-width:700px)").matches ? "week" : "day", jf: "Working", jq: "", tq: "" };
+const UI = { bids: true, day: today(), view: matchMedia("(min-width:700px)").matches ? "week" : "day", jf: "Working", jq: "", tq: "" };
 function route() {
   const h = location.hash.replace(/^#\/?/, "") || "schedule";
   const [page, arg] = h.split("/");
@@ -150,12 +155,18 @@ function banners() {
 function renderSchedule(v) {
   const d = UI.day, wk = monday(d);
   let h = `<div class="head"><span class="tape">Scheduling</span><span class="sp"></span>
-    <div class="seg" role="tablist"><button data-view="day" class="${UI.view === "day" ? "on" : ""}">Day</button><button data-view="week" class="${UI.view === "week" ? "on" : ""}">Week</button><button data-view="month" class="${UI.view === "month" ? "on" : ""}">Month</button></div></div>`;
+    <div class="seg" role="tablist"><button data-view="day" class="${UI.view === "day" ? "on" : ""}">Day</button><button data-view="week" class="${UI.view === "week" ? "on" : ""}">Week</button><button data-view="month" class="${UI.view === "month" ? "on" : ""}">Month</button><button data-view="plan" class="${UI.view === "plan" ? "on" : ""}">Plan</button></div></div>`;
   if (UI.view === "day") {
     h += `<div class="datebar"><button class="iconbtn" data-day="${addDays(d, -1)}" aria-label="Previous day">‹</button>
       <div class="d">${esc(dayLong(d))}<small>${d === today() ? "Today" : `<button class="chip" data-day="${today()}" style="min-height:26px;padding:1px 10px;font-size:13px">Back to today</button>`}</small></div>
       <button class="iconbtn" data-day="${addDays(d, 1)}" aria-label="Next day">›</button></div>`;
     h += dayView(d);
+  } else if (UI.view === "plan") {
+    const w0 = monday(d), N = PLAN_WEEKS;
+    h += `<div class="datebar"><button class="iconbtn" data-day="${addDays(w0, -28)}" aria-label="Earlier">‹</button>
+      <div class="d">${esc(dayShort(w0))} to ${esc(dayShort(addDays(w0, N * 7 - 3)))}<small>${w0 === monday(today()) ? "Next " + N + " weeks" : `<button class="chip" data-day="${today()}" style="min-height:26px;padding:1px 10px;font-size:13px">Back to this week</button>`}</small></div>
+      <button class="iconbtn" data-day="${addDays(w0, 28)}" aria-label="Later">›</button></div>`;
+    h += planView(w0);
   } else if (UI.view === "month") {
     const m0 = d.slice(0, 8) + "01", prev = addMonths(m0, -1), next = addMonths(m0, 1), thisM = today().slice(0, 8) + "01";
     h += `<div class="datebar"><button class="iconbtn" data-day="${prev}" aria-label="Previous month">‹</button>
@@ -170,6 +181,57 @@ function renderSchedule(v) {
   }
   v.innerHTML = h;
   ensureLoaded(UI.view === "month" ? monday(d.slice(0, 8) + "01") : monday(d));
+}
+
+/* Plan: a Gantt chart of jobs over the coming weeks (start date plus estimated duration) and, under it,
+   crew needed against crew available each week. Bids (Budgeting, Quoted) can be shown as striped bars. */
+const PLAN_WEEKS = 12;
+function planView(w0) {
+  const N = PLAN_WEEKS, span = N * 7, endR = addDays(w0, span - 1);
+  const weeks = Array.from({ length: N }, (_, i) => addDays(w0, i * 7));
+  const BIDS = ["Budgeting", "Quoted"], shown = (j) => WORKING.includes(j.status) || j.status === "On hold" || (UI.bids && BIDS.includes(j.status));
+  const open = S.jobs.filter((j) => !["Complete", "Lost"].includes(j.status));
+  const L = open.filter((j) => shown(j) && j.start && j.start <= endR && (jobEnd(j) || j.start) >= w0).sort((a, b) => a.start.localeCompare(b.start) || a.name.localeCompare(b.name));
+  const noStart = open.filter((j) => shown(j) && !j.start), noLen = L.filter((j) => !jobEnd(j)), noNeed = L.filter((j) => !(+j.need));
+  const off = (d) => Math.max(0, Math.round((parseD(d) - parseD(w0)) / 864e5));
+  const pct = (n) => (n / span * 100).toFixed(3) + "%";
+  const t = today(), tOff = t >= w0 && t <= endR ? pct(off(t) + 0.5) : "";
+  const field = crewList().filter((p) => lvlOf(p) !== "other");
+  // per week: average per workday of crew needed (sum of each running job's crew size), available (field crew minus days off) and actually scheduled
+  const cap = weeks.map((w) => {
+    const days = weekDays(w); let need = 0, needAll = 0, avail = 0, booked = 0;
+    days.forEach((d) => {
+      S.jobs.forEach((j) => { if (!j.start || j.start > d || (jobEnd(j) || j.start) < d || ["Complete", "Lost"].includes(j.status)) return; const n = +j.need || 0; if (BIDS.includes(j.status)) { if (UI.bids) needAll += n; } else if (j.status !== "On hold") { need += n; needAll += n; } });
+      const I = dayInfo(d); avail += field.length - field.filter((p) => I.byP[p.id]?.every((a) => a.jobId === "off")).length;
+      booked += field.filter((p) => I.byP[p.id]?.some((a) => a.jobId !== "off")).length;
+    });
+    const k = days.length || 1; return { w, need: need / k, needAll: needAll / k, avail: avail / k, booked: booked / k };
+  });
+  const r1 = (x) => (Math.round(x * 10) / 10).toLocaleString();
+  const max = Math.max(1, ...cap.map((c) => Math.max(c.needAll, c.avail)));
+  const head = `<div class="gh"><div class="gn"></div><div class="gt">${weeks.map((w) => `<div class="${w === monday(t) ? "now" : ""}">${esc(dayShort(w))}</div>`).join("")}</div></div>`;
+  let h = `<div class="btns" style="margin:-2px 0 10px;align-items:center"><label class="chip" style="cursor:pointer"><input type="checkbox" id="planBids"${UI.bids ? " checked" : ""}> Include bids (Budgeting, Quoted)</label></div>
+    <div class="gantt" style="--n:${N}">${head}
+    ${L.map((j) => { const s0 = j.start < w0 ? w0 : j.start, e = jobEnd(j), e0 = !e ? s0 : e > endR ? endR : e, bid = BIDS.includes(j.status);
+      const left = pct(off(s0)), width = e ? pct(off(e0) - off(s0) + 1) : "6px";
+      const label = (+j.need ? j.need + " crew" : "crew ?") + (e ? "" : " · no duration");
+      return `<a class="gr" href="#/job/${enc(j.id)}"><div class="gn"><span class="nm">${esc(j.name)}</span><span class="mt">${esc(j.status)}${e ? " · " + esc(dayShort(j.start)) + " to " + esc(dayShort(e)) : ""}</span></div>
+        <div class="gt">${tOff ? `<i class="tl" style="left:${tOff}"></i>` : ""}<span class="bar${bid ? " bid" : ""}${j.status === "On hold" ? " hold" : ""}${e ? "" : " open"}" style="--c:${jobColor(j.id)};left:${left};width:${width}" title="${esc(j.name)}">${j.start < w0 ? "‹ " : ""}${esc(label)}${e && e > endR ? " ›" : ""}</span></div></a>`; }).join("") || `<div class="empty">No jobs with a start date in these weeks. Give jobs a start date and an estimated duration on the Jobs tab.</div>`}
+    <div class="gsep">Crew per day, average for the week</div>
+    <div class="gr cap"><div class="gn"><span class="nm">Needed</span><span class="mt">sum of crew sizes</span></div><div class="gt cols">${cap.map((c) => `<div class="${c.needAll > c.avail + 0.05 ? "over" : ""}">${r1(UI.bids ? c.needAll : c.need)}${UI.bids && c.needAll - c.need > 0.05 ? `<small>${r1(c.need)} firm</small>` : ""}</div>`).join("")}</div></div>
+    <div class="gr cap"><div class="gn"><span class="nm">Available</span><span class="mt">field crew minus days off</span></div><div class="gt cols">${cap.map((c) => `<div>${r1(c.avail)}</div>`).join("")}</div></div>
+    <div class="gr cap"><div class="gn"><span class="nm">Scheduled</span><span class="mt">already on the schedule</span></div><div class="gt cols">${cap.map((c) => `<div class="mut">${c.booked ? r1(c.booked) : "–"}</div>`).join("")}</div></div>
+    <div class="gr cap chart"><div class="gn"><span class="nm">Load</span><span class="mt"><i class="k need"></i>needed <i class="k avail"></i>available</span></div><div class="gt cols">${cap.map((c) => { const n = UI.bids ? c.needAll : c.need; return `<div><span class="cb need${n > c.avail + 0.05 ? " over" : ""}" style="height:${(n / max * 100).toFixed(1)}%"></span><span class="cb avail" style="height:${(c.avail / max * 100).toFixed(1)}%"></span></div>`; }).join("")}</div></div>
+    </div>`;
+  const short = cap.filter((c) => (UI.bids ? c.needAll : c.need) > c.avail + 0.05);
+  h += short.length ? `<div class="flag">⚠ <span>Short of crew in <b>${short.length} week${short.length > 1 ? "s" : ""}</b>: ${short.map((c) => `${esc(dayShort(c.w))} (need ${r1(UI.bids ? c.needAll : c.need)}, have ${r1(c.avail)})`).join(", ")}${UI.bids ? ". This counts bids as if they were won." : "."}</span></div>`
+    : L.length ? `<div class="ok">✓ Enough crew for every week shown${UI.bids ? ", even if the bids are won" : ""}.</div>` : "";
+  const notes = [];
+  if (noNeed.length) notes.push(`${noNeed.length} job${noNeed.length > 1 ? "s have" : " has"} no crew size, so ${noNeed.length > 1 ? "they count" : "it counts"} as 0: ${noNeed.map((j) => `<a href="#/job/${enc(j.id)}">${esc(j.name)}</a>`).join(", ")}.`);
+  if (noLen.length) notes.push(`${noLen.length} job${noLen.length > 1 ? "s have" : " has"} a start but no duration or finish: ${noLen.map((j) => `<a href="#/job/${enc(j.id)}">${esc(j.name)}</a>`).join(", ")}.`);
+  if (noStart.length) notes.push(`Not on the chart (no start date): ${noStart.map((j) => `<a href="#/job/${enc(j.id)}">${esc(j.name)}</a>`).join(", ")}.`);
+  h += notes.map((n) => `<p class="note">${n}</p>`).join("") + `<p class="note">Bars run from the start date for the estimated workdays (or to the finish date). Striped bars are bids. Set start, duration and crew size with Edit on each job.</p>`;
+  return h;
 }
 
 /* Month: a calendar of weekdays. Each day shows how many are booked, each job as a coloured bar
@@ -312,7 +374,7 @@ function renderJob(v, id) {
   const wk = monday(UI.jobWeek || today()), days = weekDays(wk);
   const tools = toolsAt(j), mats = j.site || [], lead = person(j.lead);
   const info = [["Customer", esc(j.customer)], ["Contact", esc(j.contact)], ["Phone", j.phone ? `<a href="${telHref(j.phone)}">${esc(j.phone)}</a>` : ""], ["Address", esc(j.address)],
-    ["Lead", lead ? lvBadge(lead) + " " + esc(lead.name) : ""], ["Start", j.start ? esc(dayShort(j.start)) : ""], ["Finish", j.end ? esc(dayShort(j.end)) : ""], ["Crew size", +j.need ? +j.need + " per day" : ""],
+    ["Lead", lead ? lvBadge(lead) + " " + esc(lead.name) : ""], ["Start", j.start ? esc(dayShort(j.start)) : ""], ["Duration", +j.days ? +j.days + " workdays (estimate)" : ""], ["Finish", jobEnd(j) ? esc(dayShort(jobEnd(j))) + (j.end ? "" : " (from duration)") : ""], ["Crew size", +j.need ? +j.need + " per day" : ""],
     ["Quote", +j.amount ? "$" + Math.round(j.amount).toLocaleString() : ""], ["Site notes", esc(j.siteNotes).replace(/\n/g, "<br>")], ["Notes", esc(j.notes).replace(/\n/g, "<br>")]].filter((r) => r[1]);
   v.innerHTML = `<p style="margin:0 0 6px"><a href="#/jobs" style="text-decoration:none">‹ All jobs</a></p>
     <div class="head" style="margin-bottom:6px"><h1 style="font-size:30px">${esc(j.name)}</h1>${statusTag(j)}<span class="sp"></span><button class="btn sm alt" data-editjob="${esc(j.id)}">Edit</button></div>
@@ -346,7 +408,8 @@ function jobSheet(id) {
     <label>Lead<select id="jf-lead"><option value="">None</option>${crewList().filter(isSup).map((p) => `<option value="${esc(p.id)}"${p.id === x.lead ? " selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label>
     ${f("customer", "Customer or GC")}${f("contact", "Contact")}${f("phone", "Phone", { type: "tel" })}${f("need", "Crew per day", { type: "number" })}
     ${f("address", "Job address", { w: 1, ph: "Street, Bozeman, MT" })}
-    ${f("start", "Start", { type: "date" })}${f("end", "Finish", { type: "date" })}
+    ${f("start", "Start", { type: "date" })}${f("days", "Est. duration (workdays)", { type: "number", ph: "e.g. 15" })}
+    ${f("end", "Finish (optional, overrides duration)", { type: "date", w: 1 })}
     <label class="w">Site notes (gate code, parking, where to stage)<textarea id="jf-siteNotes">${esc(x.siteNotes || "")}</textarea></label>
     <label class="w">Notes<textarea id="jf-notes">${esc(x.notes || "")}</textarea></label></div>
     <div class="btns" style="margin-top:12px"><button class="btn blue wide" data-jobsave="${esc(j ? j.id : "")}">${j ? "Save" : "Create job"}</button></div>`);
@@ -357,7 +420,7 @@ function saveJob(id) {
   const old = id ? jobById(id) : null;
   const j = old ? { ...old } : { id: uid("j"), created: Date.now(), by: me.name, prints: [], checks: [], history: [], amount: 0, due: "" };
   ["name", "status", "lead", "customer", "contact", "phone", "address", "start", "end", "siteNotes", "notes"].forEach((k) => (j[k] = g(k)));
-  j.need = +g("need") || 0;
+  j.need = +g("need") || 0; j.days = +g("days") || 0;
   if (!old || old.status !== j.status) (j.history ||= []).unshift({ at: Date.now(), by: me.name, what: old ? old.status + " to " + j.status : "Created as " + j.status });
   j.updated = Date.now();
   if (jobsMissing) { toast("Jobs cannot be saved until supabase/jobs.sql is run in Supabase"); return; }
@@ -557,6 +620,7 @@ document.addEventListener("input", (e) => {
   if (id === "stq" || id === "smq") { const q = e.target.value.toLowerCase().split(/\s+/).filter(Boolean); document.querySelectorAll(id === "stq" ? "#stl [data-name]" : "#sml [data-name]").forEach((r) => { r.hidden = !q.every((w) => r.dataset.name.includes(w)); }); }
 });
 document.addEventListener("change", (e) => {
+  if (e.target.id === "planBids") { UI.bids = e.target.checked; route(); return; }
   if (e.target.id === "pf-level") $("#pf-yearl").hidden = e.target.value !== "apprentice";
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
@@ -657,9 +721,11 @@ function demoData() {
   const t = today(), wk = monday(t);
   const J = [
     { id: "j1", name: "Hansen basement finish", status: "In progress", customer: "Mark Hansen", contact: "Mark", phone: "(406) 555-0181", address: "2310 W Babcock St, Bozeman, MT", start: addDays(wk, -21), end: addDays(wk, 10), need: 2, lead: "p2", siteNotes: "Side door code 4417. Park on the street, not the driveway.", site: [{ itemId: "m1", name: "12/2 NM-B Romex 250 ft", unit: "roll", qty: 2, at: Date.now() - 2 * 864e5, by: "Mike" }] },
-    { id: "j2", name: "Bridger Dental tenant improvement", status: "Awarded", customer: "Langlas & Associates", contact: "Site super", address: "1627 W Main St, Bozeman, MT", start: wk, need: 3, lead: "p3", siteNotes: "Check in at the GC trailer." },
-    { id: "j3", name: "Four Corners shop service upgrade", status: "In progress", customer: "Valley Ag", address: "155 Amsterdam Rd, Belgrade, MT", start: addDays(wk, -21), need: 2, lead: "p4" },
-    { id: "j4", name: "Story Mill duplex", status: "Quoted", customer: "Gallatin Builders", address: "710 Bridger Dr, Bozeman, MT", amount: 38500 },
+    { id: "j2", name: "Bridger Dental tenant improvement", status: "Awarded", customer: "Langlas & Associates", contact: "Site super", address: "1627 W Main St, Bozeman, MT", start: wk, days: 40, need: 3, lead: "p3", siteNotes: "Check in at the GC trailer." },
+    { id: "j3", name: "Four Corners shop service upgrade", status: "In progress", customer: "Valley Ag", address: "155 Amsterdam Rd, Belgrade, MT", start: addDays(wk, -21), days: 35, need: 2, lead: "p4" },
+    { id: "j4", name: "Story Mill duplex", status: "Quoted", customer: "Gallatin Builders", address: "710 Bridger Dr, Bozeman, MT", amount: 38500, start: addDays(wk, 21), days: 30, need: 3 },
+    { id: "j5", name: "Belgrade school gym lighting", status: "Awarded", customer: "Belgrade Schools", address: "303 N Hoffman St, Belgrade, MT", start: addDays(wk, 35), days: 15, need: 3, lead: "p4" },
+    { id: "j6", name: "Big Sky condo remodel", status: "Budgeting", customer: "Private owner", address: "Big Sky, MT", start: addDays(wk, 49), days: 20, need: 2 },
   ].map((j) => ({ prints: [], checks: [], history: [], created: Date.now(), updated: Date.now(), ...j }));
   const A = [];
   const put_ = (d, pid, jobId, hours) => A.push({ id: uid("a"), date: d, pid, jobId, hours: hours || 8 });
