@@ -197,3 +197,9 @@ dl.info dd{margin:0}
 .gantt .k.need{background:var(--blue)}
 .gantt .k.avail{background:color-mix(in srgb,var(--mut) 45%,transparent);margin-left:6px}
 @media (min-width:900px){.gantt{--cw:54px;--nw:200px}}
+/* optional (non-standard) weekdays */
+.wk thead th.optd{background:color-mix(in srgb,var(--steel) 55%,var(--bg));color:var(--mut)}
+.wk thead th.optd.today{background:var(--ink);color:var(--bg)}
+.wk td.optd{background:repeating-linear-gradient(135deg,transparent 0 7px,color-mix(in srgb,var(--steel) 70%,transparent) 7px 9px)}
+.wk th small,.month .mh small{font:600 10px/1 Barlow,sans-serif;text-transform:lowercase;letter-spacing:0}
+.md.optd{background:repeating-linear-gradient(135deg,var(--card) 0 7px,color-mix(in srgb,var(--steel) 70%,var(--card)) 7px 9px)}

@@ -46,7 +46,8 @@ const WORKING = ["Awarded", "In progress"];
 const jobById = (id) => S.jobs.find((j) => j.id === id);
 const PALETTE = ["#1d5bbf", "#cf2a1f", "#1d7a3a", "#b7791f", "#7b3fb5", "#0f7f86", "#c2417a", "#4a5560", "#8a6d1f", "#2f6f4f"];
 function jobColor(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; }
-const isWorkday = (d) => { const g = parseD(d).getDay(); return g >= 1 && g <= (S.cfg.saturday ? 6 : 5); };
+// Standard workdays (Mon-Thu by default). Friday, and Saturday if turned on, show on the schedule as optional days.
+const isWorkday = (d) => S.cfg.std.includes(parseD(d).getDay());
 // n-th workday counting the start as day 1 (weekends skipped, and Saturday too unless it is turned on)
 function addWorkdays(start, n) { let d = start, k = isWorkday(d) ? 1 : 0; while (k < n) { d = addDays(d, 1); if (isWorkday(d)) k++; } return d; }
 // Finish date: the one typed in, else start plus the estimated duration in workdays
@@ -60,7 +61,9 @@ const toolsAt = (j) => S.items.filter((x) => isTool(x) && toolJob(x)?.id === j.i
 const fmtQ = (n) => (Math.round(n * 100) / 100).toLocaleString();
 
 /* ---------- state and storage ---------- */
-const CFG0 = { id: "crew", ratio: 1, supYears: [1, 2, 3, 4], hours: 8, saturday: false };
+const CFG0 = { id: "crew", ratio: 1, supYears: [1, 2, 3, 4], hours: 10, std: [1, 2, 3, 4], saturday: false };
+// Rules saved before the Mon-Thu week existed had an 8 hour day and no workday list: move them to the new standard.
+const cfgFrom = (o) => { const c = { ...CFG0, ...(o || {}) }; if (!Array.isArray(o?.std)) { c.std = [...CFG0.std]; c.hours = CFG0.hours; } return c; };
 let S = { people: [], jobs: [], items: [], asg: [], cfg: { ...CFG0 }, locs: [] };
 let sb = null, me = { email: "", name: "", pid: "" }, demo = false, asgMissing = false, jobsMissing = false;
 const TBL = { people: "people", jobs: "jobs", items: "items", asg: "crew_assign" };
@@ -114,7 +117,9 @@ function dayInfo(d) {
   const free = crewList().filter((p) => !byP[p.id] && lvlOf(p) !== "other");
   return { A, byP, byJ, flags, badP, free };
 }
-const weekDays = (start) => Array.from({ length: S.cfg.saturday ? 6 : 5 }, (_, i) => addDays(start, i));
+const showSat = () => S.cfg.saturday || S.cfg.std.includes(6);
+const weekDays = (start) => Array.from({ length: showSat() ? 6 : 5 }, (_, i) => addDays(start, i));
+const stdDays = (start) => weekDays(start).filter(isWorkday);
 
 /* ---------- ui helpers ---------- */
 let toastT;
@@ -160,6 +165,7 @@ function renderSchedule(v) {
     h += `<div class="datebar"><button class="iconbtn" data-day="${addDays(d, -1)}" aria-label="Previous day">‹</button>
       <div class="d">${esc(dayLong(d))}<small>${d === today() ? "Today" : `<button class="chip" data-day="${today()}" style="min-height:26px;padding:1px 10px;font-size:13px">Back to today</button>`}</small></div>
       <button class="iconbtn" data-day="${addDays(d, 1)}" aria-label="Next day">›</button></div>`;
+    if (!isWorkday(d)) h += `<div class="banner" style="margin:0 0 10px">${esc(dayName(d, "long"))} is not a standard workday (${esc(S.cfg.std.map((g) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][g]).join(", "))}). Book anyone working it here.</div>`;
     h += dayView(d);
   } else if (UI.view === "plan") {
     const w0 = monday(d), N = PLAN_WEEKS;
@@ -199,7 +205,7 @@ function planView(w0) {
   const field = crewList().filter((p) => lvlOf(p) !== "other");
   // per week: average per workday of crew needed (sum of each running job's crew size), available (field crew minus days off) and actually scheduled
   const cap = weeks.map((w) => {
-    const days = weekDays(w); let need = 0, needAll = 0, avail = 0, booked = 0;
+    const days = stdDays(w); let need = 0, needAll = 0, avail = 0, booked = 0;
     days.forEach((d) => {
       S.jobs.forEach((j) => { if (!j.start || j.start > d || (jobEnd(j) || j.start) < d || ["Complete", "Lost"].includes(j.status)) return; const n = +j.need || 0; if (BIDS.includes(j.status)) { if (UI.bids) needAll += n; } else if (j.status !== "On hold") { need += n; needAll += n; } });
       const I = dayInfo(d); avail += field.length - field.filter((p) => I.byP[p.id]?.every((a) => a.jobId === "off")).length;
@@ -237,16 +243,16 @@ function planView(w0) {
 /* Month: a calendar of weekdays. Each day shows how many are booked, each job as a coloured bar
    with its headcount, and a warning when that day has a problem. Tap a day to open it. */
 function monthView(m0) {
-  const first = monday(m0), last = addDays(addMonths(m0, 1), -1), cols = S.cfg.saturday ? 6 : 5, crewN = crewList().filter((p) => lvlOf(p) !== "other").length;
+  const first = monday(m0), last = addDays(addMonths(m0, 1), -1), cols = showSat() ? 6 : 5, crewN = crewList().filter((p) => lvlOf(p) !== "other").length;
   const weeks = []; for (let w = first; w <= last; w = addDays(w, 7)) weeks.push(w);
   const used = new Set();
-  let h = `<div class="month" style="--cols:${cols}">${weekDays(first).map((d) => `<div class="mh">${esc(dayName(d))}</div>`).join("")}`;
+  let h = `<div class="month" style="--cols:${cols}">${weekDays(first).map((d) => `<div class="mh">${esc(dayName(d))}${isWorkday(d) ? "" : " <small>opt</small>"}</div>`).join("")}`;
   weeks.forEach((w) => weekDays(w).forEach((d) => {
     const inM = d.slice(0, 7) === m0.slice(0, 7), I = dayInfo(d);
     const jobs = Object.entries(I.byJ).map(([jid, as]) => [jid, new Set(as.map((a) => a.pid)).size]).sort((a, b) => b[1] - a[1]);
     jobs.forEach(([jid]) => used.add(jid));
     const booked = Object.values(I.byP).filter((as) => as.some((a) => a.jobId !== "off")).length, off = Object.values(I.byP).filter((as) => as.every((a) => a.jobId === "off")).length;
-    h += `<button class="md${inM ? "" : " out"}${d === today() ? " today" : ""}${I.flags.length ? " bad" : ""}" data-gotoday="${d}" aria-label="${esc(dayLong(d))}: ${booked} booked${I.flags.length ? ", " + I.flags.length + " problems" : ""}">
+    h += `<button class="md${inM ? "" : " out"}${isWorkday(d) ? "" : " optd"}${d === today() ? " today" : ""}${I.flags.length ? " bad" : ""}" data-gotoday="${d}" aria-label="${esc(dayLong(d))}: ${booked} booked${I.flags.length ? ", " + I.flags.length + " problems" : ""}">
       <span class="n">${parseD(d).getDate()}${I.flags.length ? ' <span class="w">⚠' + I.flags.length + "</span>" : ""}</span>
       ${jobs.map(([jid, n]) => `<span class="mb" style="--c:${jobColor(jid)}"><span>${esc((jobById(jid) || {}).name || "Job")}</span><b>${n}</b></span>`).join("")}
       ${booked || off ? `<span class="ft">${booked}/${crewN}${off ? " · " + off + " off" : ""}</span>` : ""}</button>`;
@@ -271,7 +277,7 @@ function dayView(d) {
     return `<div class="card jc" style="--c:${jobColor(j.id)}"><div class="t"><h3><a href="#/job/${enc(j.id)}">${esc(j.name)}</a></h3>${statusTag(j)}</div>
       <div class="note">${esc(j.address || "No address yet")}${need ? ` · needs ${need}` : ""}</div>
       <div class="crew">${ids.map((pid) => { const p = person(pid), a = as.find((x) => x.pid === pid); return `<button class="pc${I.badP.has(pid) ? " bad" : ""}" data-asg="${esc(a.id)}">${lvBadge(p)}${esc(p.name)}${(+a.hours || S.cfg.hours) !== S.cfg.hours ? ` <small>${a.hours}h</small>` : ""}</button>`; }).join("") || `<span class="note">Nobody scheduled</span>`}</div>
-      <div class="btns" style="margin-top:8px"><button class="btn sm alt" data-addcrew="${esc(j.id)}">+ Crew</button>${need && ids.length < need ? `<span class="tag red" style="align-self:center">Short ${need - ids.length}</span>` : ""}${flag ? "" : ""}</div></div>`;
+      <div class="btns" style="margin-top:8px"><button class="btn sm alt" data-addcrew="${esc(j.id)}">+ Crew</button>${need && ids.length < need && isWorkday(d) ? `<span class="tag red" style="align-self:center">Short ${need - ids.length}</span>` : ""}${flag ? "" : ""}</div></div>`;
   }).join("") || `<div class="empty">No jobs are Awarded or In progress on this day. Mark a job Awarded on the Jobs tab to schedule it.</div>`;
   h += `<div class="btns" style="margin:4px 0 6px"><button class="btn sm alt" data-otherjob="${d}">+ Another job</button><button class="btn sm alt" data-copyweek="${d}">Copy this day to the rest of the week</button></div>`;
   h += `<h2 class="sect">Not booked</h2><div class="crew">${I.free.map((p) => `<button class="pc" data-book="${esc(p.id)}|${d}">${lvBadge(p)}${esc(p.name)}</button>`).join("") || `<span class="note">Everyone is booked.</span>`}</div>`;
@@ -281,11 +287,11 @@ function dayView(d) {
 
 function weekView(wk) {
   const days = weekDays(wk), info = Object.fromEntries(days.map((d) => [d, dayInfo(d)])), crew = crewList().filter((p) => lvlOf(p) !== "other" || days.some((d) => info[d].byP[p.id]));
-  let h = `<div class="gridwrap"><table class="wk"><thead><tr><th class="p">Crew</th>${days.map((d) => `<th class="${d === today() ? "today" : ""}"><button class="chip" data-gotoday="${d}" style="all:unset;cursor:pointer">${esc(dayName(d))}<br><span style="font-weight:600;font-size:12px">${esc(dayShort(d))}</span></button></th>`).join("")}</tr></thead><tbody>`;
+  let h = `<div class="gridwrap"><table class="wk"><thead><tr><th class="p">Crew</th>${days.map((d) => `<th class="${d === today() ? "today" : ""}${isWorkday(d) ? "" : " optd"}"><button class="chip" data-gotoday="${d}" style="all:unset;cursor:pointer">${esc(dayName(d))}${isWorkday(d) ? "" : " <small>opt</small>"}<br><span style="font-weight:600;font-size:12px">${esc(dayShort(d))}</span></button></th>`).join("")}</tr></thead><tbody>`;
   h += crew.map((p) => `<tr><th class="p">${lvBadge(p)} ${esc(p.name)}</th>${days.map((d) => {
     const as = info[d].byP[p.id] || [];
     const inner = as.length ? as.map((a) => a.jobId === "off" ? `<span class="off">Off</span>` : `<span class="cj" style="--c:${jobColor(a.jobId)}">${esc((jobById(a.jobId) || {}).name || "Job")}</span>`).join("") : `<span class="free">–</span>`;
-    return `<td class="${info[d].badP.has(p.id) ? "bad" : ""}"><button data-cell="${esc(p.id)}|${d}" aria-label="${esc(p.name)}, ${esc(dayLong(d))}">${inner}</button></td>`;
+    return `<td class="${info[d].badP.has(p.id) ? "bad" : ""}${isWorkday(d) ? "" : " optd"}"><button data-cell="${esc(p.id)}|${d}" aria-label="${esc(p.name)}, ${esc(dayLong(d))}">${inner}</button></td>`;
   }).join("")}</tr>`).join("");
   h += `</tbody><tfoot><tr><th class="p">Booked</th>${days.map((d) => { const n = Object.values(info[d].byP).filter((as) => as.some((a) => a.jobId !== "off")).length; return `<td>${n}/${crew.length}</td>`; }).join("")}</tr>
     <tr><th class="p">Problems</th>${days.map((d) => `<td style="color:${info[d].flags.length ? "var(--red)" : "var(--green)"};font-weight:700">${info[d].flags.length ? "⚠ " + info[d].flags.length : "✓"}</td>`).join("")}</tr></tfoot></table></div>
@@ -294,7 +300,7 @@ function weekView(wk) {
   if (allFlags.length) h += `<h2 class="sect">Problems this week</h2>` + allFlags.map((f) => `<div class="flag${f.amber ? " amber" : ""}">⚠ <span><b>${esc(dayName(f.d))}</b> · ${f.text}</span></div>`).join("");
   const jobs = S.jobs.filter((j) => days.some((d) => info[d].byJ[j.id] || onSchedule(j, d)));
   h += `<h2 class="sect">Crew per job</h2><div class="card" style="padding:4px 10px;overflow-x:auto"><table class="cap"><tr><th>Job</th>${days.map((d) => `<th>${esc(dayName(d))}</th>`).join("")}</tr>`
-    + (jobs.map((j) => `<tr><td><a href="#/job/${enc(j.id)}" style="color:inherit"><span class="lv" style="background:${jobColor(j.id)};min-width:10px;height:10px;padding:0;border-radius:3px"></span> ${esc(j.name)}</a>${+j.need ? `<div class="note">needs ${+j.need}</div>` : ""}</td>${days.map((d) => { const n = new Set((info[d].byJ[j.id] || []).map((a) => a.pid)).size, need = +j.need || 0; return `<td class="${need && onSchedule(j, d) && n < need ? "short" : ""}">${n || (onSchedule(j, d) ? "0" : "")}</td>`; }).join("")}</tr>`).join("") || `<tr><td colspan="${days.length + 1}" class="note">No working jobs this week.</td></tr>`)
+    + (jobs.map((j) => `<tr><td><a href="#/job/${enc(j.id)}" style="color:inherit"><span class="lv" style="background:${jobColor(j.id)};min-width:10px;height:10px;padding:0;border-radius:3px"></span> ${esc(j.name)}</a>${+j.need ? `<div class="note">needs ${+j.need}</div>` : ""}</td>${days.map((d) => { const n = new Set((info[d].byJ[j.id] || []).map((a) => a.pid)).size, need = +j.need || 0; const due = onSchedule(j, d) && isWorkday(d); return `<td class="${need && due && n < need ? "short" : ""}">${n || (due ? "0" : "")}</td>`; }).join("")}</tr>`).join("") || `<tr><td colspan="${days.length + 1}" class="note">No working jobs this week.</td></tr>`)
     + `<tr><td><b>Not booked</b></td>${days.map((d) => `<td><b>${info[d].free.length}</b></td>`).join("")}</tr></table></div>`;
   return h;
 }
@@ -321,7 +327,8 @@ function setPersonDay(pid, d, jobId, hours, note) {
   asgOn(d).filter((a) => a.pid === pid).forEach((a) => drop("asg", a.id));
   if (jobId) put("asg", { id: uid("a"), date: d, pid, jobId, hours: +hours || S.cfg.hours, note: note || "", by: me.name, at: Date.now() });
 }
-function restOfWeek(d) { const days = weekDays(monday(d)); return days.filter((x) => x > d); }
+// "Rest of this week" fills the standard days only (Mon-Thu), never the optional Friday
+function restOfWeek(d) { return stdDays(monday(d)).filter((x) => x > d); }
 
 function crewSheet(jobId, d) {
   const j = jobById(jobId), I = dayInfo(d), on = new Set((I.byJ[jobId] || []).map((a) => a.pid));
@@ -498,6 +505,7 @@ function renderCrew(v) {
       <label>Apprentices per journeyman on site<input type="number" inputmode="numeric" min="1" id="cfgRatio" value="${esc(S.cfg.ratio)}"></label>
       <label>Hours in a full day<input type="number" inputmode="decimal" id="cfgHours" value="${esc(S.cfg.hours)}"></label>
       <div class="w"><div class="note" style="margin-bottom:4px">These apprentice years must have a journeyman or master on the same job:</div><div class="btns">${YEARS.map(([y, l]) => `<label class="chip" style="flex-direction:row;color:var(--ink)"><input type="checkbox" data-supyear="${y}"${S.cfg.supYears.includes(y) ? " checked" : ""}> ${l}</label>`).join("")}</div></div>
+      <div class="w"><div class="note" style="margin-bottom:4px">Standard workdays (used by "rest of this week", copy week, job durations and the Plan view). Other weekdays still show as optional:</div><div class="btns">${[[1, "Mon"], [2, "Tue"], [3, "Wed"], [4, "Thu"], [5, "Fri"], [6, "Sat"]].map(([g, l]) => `<label class="chip" style="flex-direction:row;color:var(--ink)"><input type="checkbox" data-stdday="${g}"${S.cfg.std.includes(g) ? " checked" : ""}> ${l}</label>`).join("")}</div></div>
       <label class="w" style="flex-direction:row;align-items:center;gap:8px;color:var(--ink)"><input type="checkbox" id="cfgSat"${S.cfg.saturday ? " checked" : ""}> Show Saturdays on the schedule</label>
     </div><div class="btns" style="margin-top:10px"><button class="btn sm" data-savecfg>Save rules</button></div>
     <p class="note">Montana commonly allows one apprentice per journeyman on a job site. Check with the state Electrical Board for your shop's exact ratio and change it here.</p></div>
@@ -609,7 +617,7 @@ document.addEventListener("click", (e) => {
   if (d.personsave !== undefined) return savePerson(d.personsave);
   if (d.personrm) { if (t.dataset.sure) return removePerson(d.personrm); t.dataset.sure = 1; t.textContent = "Tap again to remove"; return; }
   if (d.savecfg !== undefined) {
-    S.cfg = { ...S.cfg, ratio: Math.max(1, +$("#cfgRatio").value || 1), hours: +$("#cfgHours").value || 8, saturday: $("#cfgSat").checked, supYears: [...document.querySelectorAll("[data-supyear]:checked")].map((i) => +i.dataset.supyear) };
+    S.cfg = { ...S.cfg, ratio: Math.max(1, +$("#cfgRatio").value || 1), hours: +$("#cfgHours").value || 10, std: (() => { const x = [...document.querySelectorAll("[data-stdday]:checked")].map((i) => +i.dataset.stdday); return x.length ? x : [...CFG0.std]; })(), saturday: $("#cfgSat").checked, supYears: [...document.querySelectorAll("[data-supyear]:checked")].map((i) => +i.dataset.supyear) };
     saveCfg(); toast("Crew rules saved"); return route();
   }
 });
@@ -650,14 +658,14 @@ async function pull() {
   try { const from = addDays(monday(today()), -35); const { data, error } = await sb.from("crew_assign").select("id,data").gte("data->>date", from); if (error) throw error; S.asg = data.map((r) => r.data); asgMissing = false; loadedFrom = from; }
   catch (e) { if (!miss(e)) throw e; asgMissing = true; S.asg = []; }
   const { data: m } = await sb.from("meta").select("id,data").eq("id", "crew").maybeSingle();
-  S.cfg = { ...CFG0, ...(m?.data || {}) };
+  S.cfg = cfgFrom(m?.data);
   const { data: lm } = await sb.from("meta").select("id,data").eq("id", "locs").maybeSingle();
   S.locs = Array.isArray(lm?.data?.list) ? lm.data.list : [];
 }
 function live() {
   const map = { people: "people", jobs: "jobs", items: "items", crew_assign: "asg" };
   sb.channel("work").on("postgres_changes", { event: "*", schema: "public" }, (p) => {
-    if (p.table === "meta") { if (p.new?.id === "crew") { S.cfg = { ...CFG0, ...p.new.data }; refresh(); } if (p.new?.id === "locs" && Array.isArray(p.new.data?.list)) { S.locs = p.new.data.list; refresh(); } return; }
+    if (p.table === "meta") { if (p.new?.id === "crew") { S.cfg = cfgFrom(p.new.data); refresh(); } if (p.new?.id === "locs" && Array.isArray(p.new.data?.list)) { S.locs = p.new.data.list; refresh(); } return; }
     const k = map[p.table]; if (!k) return;
     if (p.eventType === "DELETE") S[k] = S[k].filter((x) => x.id !== p.old.id);
     else { const o = p.new.data, i = S[k].findIndex((x) => x.id === o.id); if (i < 0) S[k].push(o); else S[k][i] = o; }
@@ -708,7 +716,7 @@ async function boot() {
 /* ---------- demo data (only when there is no database) ---------- */
 function startDemo() {
   demo = true;
-  try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s && s.people) S = { ...S, ...s, cfg: { ...CFG0, ...(s.cfg || {}) } }; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s && s.people) S = { ...S, ...s, cfg: cfgFrom(s.cfg) }; } catch (e) {}
   if (!S.people.length) S = demoData();
   if (!Array.isArray(S.locs) || !S.locs.length) S.locs = [...new Set(S.items.map((x) => x.loc).filter(Boolean))];
   me = { email: "", name: "Dave", pid: "p1" };
@@ -728,10 +736,11 @@ function demoData() {
     { id: "j6", name: "Big Sky condo remodel", status: "Budgeting", customer: "Private owner", address: "Big Sky, MT", start: addDays(wk, 49), days: 20, need: 2 },
   ].map((j) => ({ prints: [], checks: [], history: [], created: Date.now(), updated: Date.now(), ...j }));
   const A = [];
-  const put_ = (d, pid, jobId, hours) => A.push({ id: uid("a"), date: d, pid, jobId, hours: hours || 8 });
-  [-14, -7, 0, 7, 14].forEach((w) => weekDays(addDays(wk, w)).forEach((d, i) => {
+  const put_ = (d, pid, jobId, hours) => A.push({ id: uid("a"), date: d, pid, jobId, hours: hours || 10 });
+  const sat = { std: CFG0.std }, isStd = (d) => sat.std.includes(parseD(d).getDay());
+  [-14, -7, 0, 7, 14].forEach((w) => Array.from({ length: 5 }, (_, i) => addDays(addDays(wk, w), i)).filter(isStd).forEach((d, i) => {
     if (d > J[0].end) {} else { put_(d, "p2", "j1"); put_(d, "p5", "j1"); }
-    if (w < 0) { put_(d, "p3", "j3"); put_(d, "p6", "j3"); put_(d, "p4", "j1"); put_(d, "p7", "j1"); put_(d, "p8", i === 4 ? "off" : "j3"); put_(d, "p1", "j3"); return; }
+    if (w < 0) { put_(d, "p3", "j3"); put_(d, "p6", "j3"); put_(d, "p4", "j1"); put_(d, "p7", "j1"); put_(d, "p8", i === 3 ? "off" : "j3"); put_(d, "p1", "j3"); return; }
     if (w > 0) { put_(d, "p3", "j2"); put_(d, "p6", "j2"); put_(d, "p1", "j2"); put_(d, "p7", "j2"); put_(d, "p4", "j3"); put_(d, "p8", "j3"); if (d > J[0].end) { put_(d, "p2", "j2"); put_(d, "p5", "j2"); } return; }
     put_(d, "p3", "j2"); put_(d, "p6", "j2"); put_(d, "p7", "j2"); if (i === 3) put_(d, "p1", "j2", 8);
     put_(d, "p4", "j3"); if (i !== 2) put_(d, "p8", "j3");
@@ -739,6 +748,8 @@ function demoData() {
     if (i === 3) put_(d, "p1", "j3", 4); else put_(d, "p1", "j2");
   }));
   // deliberate problems on Thursday: Luis is out, so Bridger Dental has two apprentices and one master, and Dave is split across two jobs
+  // optional Friday: two people finishing up at Hansen
+  put_(addDays(wk, 4), "p2", "j1", 8); put_(addDays(wk, 4), "p5", "j1", 8);
   const th = addDays(wk, 3); A.splice(A.findIndex((a) => a.date === th && a.pid === "p3"), 1); A.push({ id: uid("a"), date: th, pid: "p3", jobId: "off", hours: 8 });
   const items = [
     { id: "t1", name: "Greenlee 555 bender", kind: "tool", cat: "Tools", code: "T-001", loc: "Tool crib", out: { who: "p2", since: Date.now() - 4 * 864e5, job: "Hansen basement finish", jobId: "j1" } },

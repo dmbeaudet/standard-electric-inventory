@@ -178,7 +178,7 @@ function renderMe(v) {
   h += `<h2 class="sect">This week<span class="sp"></span><button class="linkbtn" data-copyday>Copy last workday</button></h2>`;
   h += days.map((d) => {
     const E = entOn(k, d), t = sum(E);
-    if (!E.length && isWeekend(d)) return "";
+    if (!E.length && (isWeekend(d) || (parseD(d).getDay() === 5 && !isMissing(k, d)))) return ""; // Mon-Thu is the standard week; an empty Friday is not a missing day
     return `<div class="dayh${d === today() ? " today" : ""}"><span>${esc(dayName(d))} ${esc(dayShort(d))}${d === today() ? " · Today" : ""}</span><span class="sp"></span><span class="t">${E.length ? fH(t) + " h" : ""}</span></div>`
       + (E.map(entRow).join("") || `<button class="miss${isMissing(k, d) ? " red" : ""}" data-fday="${d}">${isMissing(k, d) ? "⚠ You were scheduled. " : ""}No time yet. Tap to add.</button>`);
   }).join("");
