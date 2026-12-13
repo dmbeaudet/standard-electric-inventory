@@ -143,3 +143,20 @@ dl.info dd{margin:0}
 .toast.on{opacity:1;transform:translateX(-50%)}
 .fade{position:fixed;inset:0;background:#0b0907;pointer-events:none;z-index:70;transition:opacity .45s ease}
 @media (min-width:760px){.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}}
+
+/* month calendar */
+.month{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:4px}
+.month .mh{text-align:center;font:700 13px/1 "Barlow Condensed",sans-serif;color:var(--mut);padding:4px 0 2px;text-transform:uppercase;letter-spacing:.06em}
+.md{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:86px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:11.5px;line-height:1.15;overflow:hidden}
+.md:focus-visible{outline:3px solid var(--blue)}
+.md.out{opacity:.45}
+.md.today{border:2px solid var(--ink)}
+.md.bad{box-shadow:inset 0 0 0 2px var(--red)}
+.md .n{font:700 15px/1 "Barlow Condensed",sans-serif;display:flex;justify-content:space-between;align-items:center}
+.md .n .w{color:var(--red);font-size:12px}
+.md .mb{display:flex;justify-content:space-between;gap:3px;border-radius:4px;padding:1px 3px;background:color-mix(in srgb,var(--c) 20%,var(--card));border-left:3px solid var(--c);font-weight:600}
+.md .mb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md .mb b{flex:none}
+.md .more{color:var(--mut)}
+.md .ft{margin-top:auto;color:var(--mut);font-size:11px}
+@media (min-width:700px){.md{min-height:110px;font-size:13px;padding:6px}.md .n{font-size:17px}}

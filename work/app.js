@@ -22,6 +22,7 @@ const today = () => ymd(new Date());
 const dayName = (s, len = "short") => parseD(s).toLocaleDateString(undefined, { weekday: len });
 const dayLong = (s) => parseD(s).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
 const dayShort = (s) => parseD(s).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+const addMonths = (s, n) => { const d = parseD(s); return ymd(new Date(d.getFullYear(), d.getMonth() + n, 1)); };
 const isWeekend = (s) => { const g = parseD(s).getDay(); return g === 0 || g === 6; };
 
 /* ---------- people ---------- */
@@ -149,12 +150,18 @@ function banners() {
 function renderSchedule(v) {
   const d = UI.day, wk = monday(d);
   let h = `<div class="head"><span class="tape">Scheduling</span><span class="sp"></span>
-    <div class="seg" role="tablist"><button data-view="day" class="${UI.view === "day" ? "on" : ""}">Day</button><button data-view="week" class="${UI.view === "week" ? "on" : ""}">Week</button></div></div>`;
+    <div class="seg" role="tablist"><button data-view="day" class="${UI.view === "day" ? "on" : ""}">Day</button><button data-view="week" class="${UI.view === "week" ? "on" : ""}">Week</button><button data-view="month" class="${UI.view === "month" ? "on" : ""}">Month</button></div></div>`;
   if (UI.view === "day") {
     h += `<div class="datebar"><button class="iconbtn" data-day="${addDays(d, -1)}" aria-label="Previous day">‹</button>
       <div class="d">${esc(dayLong(d))}<small>${d === today() ? "Today" : `<button class="chip" data-day="${today()}" style="min-height:26px;padding:1px 10px;font-size:13px">Back to today</button>`}</small></div>
       <button class="iconbtn" data-day="${addDays(d, 1)}" aria-label="Next day">›</button></div>`;
     h += dayView(d);
+  } else if (UI.view === "month") {
+    const m0 = d.slice(0, 8) + "01", prev = addMonths(m0, -1), next = addMonths(m0, 1), thisM = today().slice(0, 8) + "01";
+    h += `<div class="datebar"><button class="iconbtn" data-day="${prev}" aria-label="Previous month">‹</button>
+      <div class="d">${esc(parseD(m0).toLocaleDateString(undefined, { month: "long", year: "numeric" }))}<small>${m0 === thisM ? "This month" : `<button class="chip" data-day="${today()}" style="min-height:26px;padding:1px 10px;font-size:13px">Back to this month</button>`}</small></div>
+      <button class="iconbtn" data-day="${next}" aria-label="Next month">›</button></div>`;
+    h += monthView(m0);
   } else {
     h += `<div class="datebar"><button class="iconbtn" data-day="${addDays(wk, -7)}" aria-label="Previous week">‹</button>
       <div class="d">Week of ${esc(dayShort(wk))}<small>${wk === monday(today()) ? "This week" : `<button class="chip" data-day="${today()}" style="min-height:26px;padding:1px 10px;font-size:13px">Back to this week</button>`}</small></div>
@@ -162,6 +169,30 @@ function renderSchedule(v) {
     h += weekView(wk);
   }
   v.innerHTML = h;
+  ensureLoaded(UI.view === "month" ? monday(d.slice(0, 8) + "01") : monday(d));
+}
+
+/* Month: a calendar of weekdays. Each day shows how many are booked, each job as a coloured bar
+   with its headcount, and a warning when that day has a problem. Tap a day to open it. */
+function monthView(m0) {
+  const first = monday(m0), last = addDays(addMonths(m0, 1), -1), cols = S.cfg.saturday ? 6 : 5, crewN = crewList().filter((p) => lvlOf(p) !== "other").length;
+  const weeks = []; for (let w = first; w <= last; w = addDays(w, 7)) weeks.push(w);
+  const used = new Set();
+  let h = `<div class="month" style="--cols:${cols}">${weekDays(first).map((d) => `<div class="mh">${esc(dayName(d))}</div>`).join("")}`;
+  weeks.forEach((w) => weekDays(w).forEach((d) => {
+    const inM = d.slice(0, 7) === m0.slice(0, 7), I = dayInfo(d);
+    const jobs = Object.entries(I.byJ).map(([jid, as]) => [jid, new Set(as.map((a) => a.pid)).size]).sort((a, b) => b[1] - a[1]);
+    jobs.forEach(([jid]) => used.add(jid));
+    const booked = Object.values(I.byP).filter((as) => as.some((a) => a.jobId !== "off")).length, off = Object.values(I.byP).filter((as) => as.every((a) => a.jobId === "off")).length;
+    h += `<button class="md${inM ? "" : " out"}${d === today() ? " today" : ""}${I.flags.length ? " bad" : ""}" data-gotoday="${d}" aria-label="${esc(dayLong(d))}: ${booked} booked${I.flags.length ? ", " + I.flags.length + " problems" : ""}">
+      <span class="n">${parseD(d).getDate()}${I.flags.length ? ' <span class="w">⚠' + I.flags.length + "</span>" : ""}</span>
+      ${jobs.slice(0, 4).map(([jid, n]) => `<span class="mb" style="--c:${jobColor(jid)}"><span>${esc((jobById(jid) || {}).name || "Job")}</span><b>${n}</b></span>`).join("")}${jobs.length > 4 ? `<span class="more">+${jobs.length - 4} more</span>` : ""}
+      ${booked || off ? `<span class="ft">${booked}/${crewN}${off ? " · " + off + " off" : ""}</span>` : ""}</button>`;
+  }));
+  h += `</div><p class="note">Each bar is a job with how many are on it. The bottom line is people booked out of the crew. Tap a day to change it.</p>`;
+  const L = [...used].map(jobById).filter(Boolean);
+  if (L.length) h += `<div class="crew">${L.map((j) => `<a class="pc" href="#/job/${enc(j.id)}" style="text-decoration:none"><span class="lv" style="background:${jobColor(j.id)};min-width:12px;height:12px;padding:0;border-radius:3px"></span>${esc(j.name)}</a>`).join("")}</div>`;
+  return h;
 }
 
 function dayView(d) {
@@ -548,7 +579,7 @@ async function pull() {
   S.people = await get("people");
   S.items = await get("items");
   try { S.jobs = await get("jobs"); jobsMissing = false; } catch (e) { if (!miss(e)) throw e; jobsMissing = true; S.jobs = []; }
-  try { const from = addDays(monday(today()), -35); const { data, error } = await sb.from("crew_assign").select("id,data").gte("data->>date", from); if (error) throw error; S.asg = data.map((r) => r.data); asgMissing = false; }
+  try { const from = addDays(monday(today()), -35); const { data, error } = await sb.from("crew_assign").select("id,data").gte("data->>date", from); if (error) throw error; S.asg = data.map((r) => r.data); asgMissing = false; loadedFrom = from; }
   catch (e) { if (!miss(e)) throw e; asgMissing = true; S.asg = []; }
   const { data: m } = await sb.from("meta").select("id,data").eq("id", "crew").maybeSingle();
   S.cfg = { ...CFG0, ...(m?.data || {}) };
@@ -562,6 +593,19 @@ function live() {
     else { const o = p.new.data, i = S[k].findIndex((x) => x.id === o.id); if (i < 0) S[k].push(o); else S[k][i] = o; }
     refresh();
   }).subscribe();
+}
+let loadedFrom = "", loadingFrom = "";
+/* The first load brings five weeks back and everything ahead. Paging further back fetches the older range once. */
+async function ensureLoaded(from) {
+  if (demo || !sb || asgMissing || !loadedFrom || from >= loadedFrom || loadingFrom) return;
+  loadingFrom = from;
+  try {
+    const { data, error } = await sb.from("crew_assign").select("id,data").gte("data->>date", from).lt("data->>date", loadedFrom);
+    if (error) throw error;
+    data.forEach((r) => { if (!S.asg.some((a) => a.id === r.id)) S.asg.push(r.data); });
+    loadedFrom = from; route();
+  } catch (e) { toast("Could not load older schedule: " + (e.message || e)); }
+  finally { loadingFrom = ""; }
 }
 let refT;
 function refresh() { clearTimeout(refT); refT = setTimeout(() => { if (!$("#sheet").hidden) { dirty = true; return; } const a = document.activeElement; if (a && a.matches("input,textarea,select")) { dirty = true; return; } route(); }, 250); }
@@ -605,20 +649,22 @@ function demoData() {
     .map(([name, level, year], i) => ({ id: "p" + (i + 1), name, level, year: year || 0, phone: "(406) 555-01" + String(10 + i) }));
   const t = today(), wk = monday(t);
   const J = [
-    { id: "j1", name: "Hansen basement finish", status: "In progress", customer: "Mark Hansen", contact: "Mark", phone: "(406) 555-0181", address: "2310 W Babcock St, Bozeman, MT", start: addDays(wk, -7), end: addDays(wk, 10), need: 2, lead: "p2", siteNotes: "Side door code 4417. Park on the street, not the driveway.", site: [{ itemId: "m1", name: "12/2 NM-B Romex 250 ft", unit: "roll", qty: 2, at: Date.now() - 2 * 864e5, by: "Mike" }] },
+    { id: "j1", name: "Hansen basement finish", status: "In progress", customer: "Mark Hansen", contact: "Mark", phone: "(406) 555-0181", address: "2310 W Babcock St, Bozeman, MT", start: addDays(wk, -21), end: addDays(wk, 10), need: 2, lead: "p2", siteNotes: "Side door code 4417. Park on the street, not the driveway.", site: [{ itemId: "m1", name: "12/2 NM-B Romex 250 ft", unit: "roll", qty: 2, at: Date.now() - 2 * 864e5, by: "Mike" }] },
     { id: "j2", name: "Bridger Dental tenant improvement", status: "Awarded", customer: "Langlas & Associates", contact: "Site super", address: "1627 W Main St, Bozeman, MT", start: wk, need: 3, lead: "p3", siteNotes: "Check in at the GC trailer." },
-    { id: "j3", name: "Four Corners shop service upgrade", status: "In progress", customer: "Valley Ag", address: "155 Amsterdam Rd, Belgrade, MT", start: addDays(wk, -3), need: 2, lead: "p4" },
+    { id: "j3", name: "Four Corners shop service upgrade", status: "In progress", customer: "Valley Ag", address: "155 Amsterdam Rd, Belgrade, MT", start: addDays(wk, -21), need: 2, lead: "p4" },
     { id: "j4", name: "Story Mill duplex", status: "Quoted", customer: "Gallatin Builders", address: "710 Bridger Dr, Bozeman, MT", amount: 38500 },
   ].map((j) => ({ prints: [], checks: [], history: [], created: Date.now(), updated: Date.now(), ...j }));
   const A = [];
   const put_ = (d, pid, jobId, hours) => A.push({ id: uid("a"), date: d, pid, jobId, hours: hours || 8 });
-  weekDays(wk).forEach((d, i) => {
-    put_(d, "p2", "j1"); put_(d, "p5", "j1");
+  [-14, -7, 0, 7, 14].forEach((w) => weekDays(addDays(wk, w)).forEach((d, i) => {
+    if (d > J[0].end) {} else { put_(d, "p2", "j1"); put_(d, "p5", "j1"); }
+    if (w < 0) { put_(d, "p3", "j3"); put_(d, "p6", "j3"); put_(d, "p4", "j1"); put_(d, "p7", "j1"); put_(d, "p8", i === 4 ? "off" : "j3"); put_(d, "p1", "j3"); return; }
+    if (w > 0) { put_(d, "p3", "j2"); put_(d, "p6", "j2"); put_(d, "p1", "j2"); put_(d, "p7", "j2"); put_(d, "p4", "j3"); put_(d, "p8", "j3"); if (d > J[0].end) { put_(d, "p2", "j2"); put_(d, "p5", "j2"); } return; }
     put_(d, "p3", "j2"); put_(d, "p6", "j2"); put_(d, "p7", "j2"); if (i === 3) put_(d, "p1", "j2", 8);
     put_(d, "p4", "j3"); if (i !== 2) put_(d, "p8", "j3");
     if (i === 2) { put_(d, "p8", "off"); }
     if (i === 3) put_(d, "p1", "j3", 4); else put_(d, "p1", "j2");
-  });
+  }));
   // deliberate problems on Thursday: Luis is out, so Bridger Dental has two apprentices and one master, and Dave is split across two jobs
   const th = addDays(wk, 3); A.splice(A.findIndex((a) => a.date === th && a.pid === "p3"), 1); A.push({ id: uid("a"), date: th, pid: "p3", jobId: "off", hours: 8 });
   const items = [
