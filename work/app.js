@@ -186,7 +186,7 @@ function monthView(m0) {
     const booked = Object.values(I.byP).filter((as) => as.some((a) => a.jobId !== "off")).length, off = Object.values(I.byP).filter((as) => as.every((a) => a.jobId === "off")).length;
     h += `<button class="md${inM ? "" : " out"}${d === today() ? " today" : ""}${I.flags.length ? " bad" : ""}" data-gotoday="${d}" aria-label="${esc(dayLong(d))}: ${booked} booked${I.flags.length ? ", " + I.flags.length + " problems" : ""}">
       <span class="n">${parseD(d).getDate()}${I.flags.length ? ' <span class="w">⚠' + I.flags.length + "</span>" : ""}</span>
-      ${jobs.slice(0, 4).map(([jid, n]) => `<span class="mb" style="--c:${jobColor(jid)}"><span>${esc((jobById(jid) || {}).name || "Job")}</span><b>${n}</b></span>`).join("")}${jobs.length > 4 ? `<span class="more">+${jobs.length - 4} more</span>` : ""}
+      ${jobs.map(([jid, n]) => `<span class="mb" style="--c:${jobColor(jid)}"><span>${esc((jobById(jid) || {}).name || "Job")}</span><b>${n}</b></span>`).join("")}
       ${booked || off ? `<span class="ft">${booked}/${crewN}${off ? " · " + off + " off" : ""}</span>` : ""}</button>`;
   }));
   h += `</div><p class="note">Each bar is a job with how many are on it. The bottom line is people booked out of the crew. Tap a day to change it.</p>`;
@@ -240,14 +240,16 @@ function weekView(wk) {
 /* assignment sheets */
 function cellSheet(pid, d) {
   const p = person(pid), as = asgOn(d).filter((a) => a.pid === pid), cur = as[0]?.jobId || "";
-  const jobs = S.jobs.filter((j) => onSchedule(j, d) || as.some((a) => a.jobId === j.id)).sort((a, b) => a.name.localeCompare(b.name));
-  const others = S.jobs.filter((j) => !jobs.includes(j) && !["Complete", "Lost"].includes(j.status)).sort((a, b) => a.name.localeCompare(b.name));
+  // Every open job, working ones first (Awarded or In progress on this day), then the rest by name. The list scrolls when long.
+  const open = (j) => !["Complete", "Lost"].includes(j.status) || as.some((a) => a.jobId === j.id);
+  const rank = (j) => (as.some((a) => a.jobId === j.id) || onSchedule(j, d) ? 0 : 1);
+  const jobs = S.jobs.filter(open).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const opt = (val, label, sub) => `<label class="pick"><input type="radio" name="cj" value="${esc(val)}"${val === cur ? " checked" : ""}><span class="grow">${label}${sub ? `<div class="mt">${sub}</div>` : ""}</span></label>`;
   const I = dayInfo(d);
   sheet(`<h2>${lvBadge(p)} ${esc(p.name)}</h2><p class="note" style="margin-top:0">${esc(dayLong(d))}${as.length > 1 ? ` · now on ${as.length} jobs, picking one replaces them` : ""}</p>
-    <div class="list">${jobs.map((j) => { const n = (I.byJ[j.id] || []).filter((a) => a.pid !== pid).map((a) => pname(a.pid)); return opt(j.id, `<span class="lv" style="background:${jobColor(j.id)};min-width:10px;height:10px;padding:0;border-radius:3px"></span> ${esc(j.name)}`, n.length ? "With " + esc(n.join(", ")) : "Nobody else yet"); }).join("")}
-    ${others.length ? `<label class="pick"><input type="radio" name="cj" value="__other"><span class="grow">Another job<select id="cjOther" style="margin-top:6px">${others.map((j) => `<option value="${esc(j.id)}">${esc(j.name)} · ${esc(j.status)}</option>`).join("")}</select></span></label>` : ""}
-    ${opt("off", "Off (vacation, sick, school)")}${opt("", "Not booked")}</div>
+    <div class="list">${opt("off", "Off (vacation, sick, school)")}${opt("", "Not booked")}</div>
+    <div class="note" style="margin:12px 0 4px">${jobs.length} open job${jobs.length === 1 ? "" : "s"}${jobs.length > 6 ? ", scroll for more" : ""}</div>
+    <div class="list joblist">${jobs.map((j) => { const n = (I.byJ[j.id] || []).filter((a) => a.pid !== pid).map((a) => pname(a.pid)); return opt(j.id, `<span class="lv" style="background:${jobColor(j.id)};min-width:10px;height:10px;padding:0;border-radius:3px"></span> ${esc(j.name)}${rank(j) ? ` <span class="tag ${JCOL[j.status] || ""}">${esc(j.status)}</span>` : ""}`, n.length ? "With " + esc(n.join(", ")) : "Nobody else yet"); }).join("") || `<div class="empty">No open jobs. Add one on the Jobs tab.</div>`}</div>
     <div class="form" style="margin-top:12px"><label>Hours<input id="cjHours" type="number" inputmode="decimal" value="${esc(as[0]?.hours || S.cfg.hours)}"></label>
     <label style="justify-content:flex-end"><span style="display:flex;gap:8px;align-items:center;color:var(--ink);min-height:44px"><input type="checkbox" id="cjWeek"> Rest of this week too</span></label>
     <label class="w">Note (optional)<input id="cjNote" value="${esc(as[0]?.note || "")}" placeholder="e.g. meet at shop 6:30, bring the lift"></label></div>
@@ -507,7 +509,6 @@ document.addEventListener("click", (e) => {
   if (d.asg) return asgSheet(d.asg);
   if (d.cellsave !== undefined) {
     const [pid, day] = d.cellsave.split("|"); let jid = document.querySelector('input[name="cj"]:checked')?.value ?? "";
-    if (jid === "__other") jid = $("#cjOther").value;
     if (asgMissing && !demo) { toast("Run supabase/crew.sql in Supabase first"); return; }
     const hrs = $("#cjHours").value, note = $("#cjNote").value.trim();
     [day, ...($("#cjWeek").checked ? restOfWeek(day) : [])].forEach((x) => setPersonDay(pid, x, jid, hrs, note));
@@ -557,7 +558,6 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   if (e.target.id === "pf-level") $("#pf-yearl").hidden = e.target.value !== "apprentice";
-  if (e.target.name === "cj" || e.target.id === "cjOther") { if (e.target.id === "cjOther") document.querySelector('input[name="cj"][value="__other"]').checked = true; }
 });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#sheet").hidden) closeSheet(); });
 
