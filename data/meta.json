@@ -20,6 +20,20 @@
   "updated_at": "2026-12-09T21:44:13.359+00:00"
  },
  {
+  "id": "crew",
+  "data": {
+   "id": "crew",
+   "hours": 10,
+   "ratio": 1,
+   "saturday": false,
+   "supYears": [
+    1,
+    2
+   ]
+  },
+  "updated_at": "2026-12-13T21:11:15.881+00:00"
+ },
+ {
   "id": "locs",
   "data": {
    "list": [
@@ -40,9 +54,44 @@
     "Truck 1",
     "Truck 2",
     "Truck 3",
-    "Job site"
+    "Job site",
+    "Truck 4_ TH"
    ]
   },
-  "updated_at": "2026-12-09T19:54:28.455+00:00"
+  "updated_at": "2026-12-10T01:49:47.792+00:00"
+ },
+ {
+  "id": "time",
+  "data": {
+   "id": "time",
+   "day": 10,
+   "otWeek": 40,
+   "general": [
+    "Shop and warehouse",
+    "Supply run",
+    "Travel",
+    "Office",
+    "Estimating",
+    "Truck and tool upkeep",
+    "Meeting",
+    "Holiday"
+   ],
+   "training": [
+    "Apprenticeship class",
+    "Continuing ed (CE)",
+    "Safety training",
+    "Code update",
+    "Manufacturer training"
+   ],
+   "workTypes": [
+    "Residential",
+    "Commercial",
+    "Industrial",
+    "Service and repair",
+    "Low voltage and data",
+    "Solar and generators"
+   ]
+  },
+  "updated_at": "2026-12-13T22:14:13.094+00:00"
  }
 ]

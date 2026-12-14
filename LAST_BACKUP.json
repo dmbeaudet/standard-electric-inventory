@@ -1,16 +1,16 @@
 {
-  "at": "2026-12-09T22:33:52.711Z",
+  "at": "2026-12-14T00:32:09.633Z",
   "tables": {
-    "items": 259,
-    "people": 4,
-    "log": 55,
-    "meta": 2,
-    "jobs": 1,
-    "staff": 5
+    "items": 410,
+    "people": 11,
+    "log": 265,
+    "meta": 4,
+    "jobs": 7,
+    "staff": 9
   },
   "prints": {
-    "total": 3,
-    "new": 2,
+    "total": 10,
+    "new": 9,
     "skipped": []
   }
 }

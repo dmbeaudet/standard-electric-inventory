@@ -1,6 +1,6 @@
 # Standard Electric inventory backups
 
-Written every week by the "Weekly backup" GitHub Action. Last run: 2026-12-09T22:33:52.711Z.
+Written every week by the "Weekly backup" GitHub Action. Last run: 2026-12-14T00:32:09.633Z.
 
 - `data/*.json`: every row of each database table (items, people, log, meta, jobs, staff). Earlier weeks are in this branch's history.
 - `prints/<job id>/`: every uploaded print, copied once.
