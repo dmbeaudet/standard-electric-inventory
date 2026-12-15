@@ -11,8 +11,17 @@ if (!base || !key) { console.error("Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_K
 // New secret keys go in the apikey header only; legacy service_role JWTs also go in Authorization.
 const H = { apikey: key, ...(key.startsWith("eyJ") ? { Authorization: "Bearer " + key } : {}) };
 
-const TABLES = ["items", "people", "log", "meta", "jobs", "markups", "staff", "fleet_vehicles"];
-const summary = { at: new Date().toISOString(), tables: {}, prints: { total: 0, new: 0, skipped: [] } };
+// Core inventory tables, then the business suite's tables (each created by its own supabase/*.sql file).
+// Any table that has not been created yet is skipped and listed under "missing" in LAST_BACKUP.json.
+const TABLES = ["items", "people", "log", "meta", "jobs", "staff",
+  "crew_assign",                                   // Scheduling (crew.sql)
+  "time_entries", "pto_grants", "time_managers",   // Time keeping (time.sql)
+  "job_costs",                                     // Job performance (jobcost.sql)
+  "fleet_vehicles",                                // Fleet maintenance (fleet.sql)
+  "markups"];                                      // Drawing markup (markups.sql)
+const REQUIRED = new Set(["items", "people", "log", "meta", "staff"]);
+const ORDER = { staff: "email", time_managers: "email" };
+const summary = { at: new Date().toISOString(), tables: {}, missing: [], prints: { total: 0, new: 0, skipped: [] } };
 
 async function getJSON(url, opts = {}) {
   const r = await fetch(url, { ...opts, headers: { ...H, ...(opts.headers || {}) } });
@@ -25,12 +34,12 @@ for (const t of TABLES) {
   const rows = [];
   try {
     for (let from = 0; ; from += 1000) {
-      const page = await getJSON(`${base}/rest/v1/${t}?select=*&order=${t === "staff" ? "email" : "id"}`, { headers: { Range: `${from}-${from + 999}`, "Range-Unit": "items" } });
+      const page = await getJSON(`${base}/rest/v1/${t}?select=*&order=${ORDER[t] || "id"}`, { headers: { Range: `${from}-${from + 999}`, "Range-Unit": "items" } });
       rows.push(...page);
       if (page.length < 1000) break;
     }
   } catch (e) {
-    if ((t === "jobs" || t === "markups" || t === "fleet_vehicles") && /404|PGRST205|does not exist/i.test(e.message)) { console.log(`${t} table not created yet, skipping`); continue; }
+    if (!REQUIRED.has(t) && /404|PGRST205|42P01|does not exist|schema cache/i.test(e.message)) { console.log(t + " table not created yet, skipping"); summary.missing.push(t); continue; }
     throw e;
   }
   await writeFile(join(out, "data", t + ".json"), JSON.stringify(rows, null, 1) + "\n");
@@ -80,7 +89,7 @@ await writeFile(join(out, "README.md"), `# Standard Electric inventory backups
 
 Written every week by the "Weekly backup" GitHub Action. Last run: ${summary.at}.
 
-- \`data/*.json\`: every row of each database table (items, people, log, meta, jobs, markups, staff, fleet_vehicles). Earlier weeks are in this branch's history.
+- \`data/*.json\`: every row of each database table. Inventory: items, people, log, meta, jobs, staff. Business suite: crew_assign (scheduling), time_entries, pto_grants, time_managers (time keeping), job_costs (job budgets and costs), fleet_vehicles, markups (drawing markup). Tables not created yet are listed under "missing" in LAST_BACKUP.json. Earlier weeks are in this branch's history.
 - \`prints/<job id>/\`: every uploaded print, copied once.
 - \`prints/<job id>/exports/\`: the job summary PDF and Excel saved with each material check (latest version; earlier versions are in this branch's history).
 
