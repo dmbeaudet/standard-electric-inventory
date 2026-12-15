@@ -1,0 +1,105 @@
+/* Time keeping: extras on top of ../work/styles.css */
+.tabs.n2{grid-template-columns:repeat(2,1fr)}
+.tabs.n4{grid-template-columns:repeat(4,1fr)}
+.who select{background:#2a2f35;color:#fff;border:0;border-radius:8px;min-height:32px;padding:3px 8px;font-size:14px;width:auto}
+
+/* balance tiles */
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.tile{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px 9px;display:flex;flex-direction:column;gap:2px;position:relative;overflow:hidden}
+.tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,var(--steel2))}
+.tile .k{font:600 13px/1.1 Barlow,sans-serif;color:var(--mut)}
+.tile .v{font:700 32px/1 "Barlow Condensed",sans-serif;letter-spacing:-.02em}
+.tile .v small{font-size:17px;font-weight:600;color:var(--mut);margin-left:2px}
+.tile .s{font-size:12.5px;color:var(--mut)}
+.tile.neg .v{color:var(--red)}
+.tile:focus-visible{outline:3px solid var(--blue)}
+
+/* entry form */
+.ef{padding:14px}
+.ef .lbl{font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.09em;text-transform:uppercase;color:var(--mut);margin:12px 0 6px}
+.ef .lbl:first-child{margin-top:0}
+.ef .chips{flex-wrap:wrap;overflow:visible;margin-bottom:0}
+.chip.big{min-height:46px;min-width:50px;justify-content:center;padding:8px 12px;font-size:18px;font-weight:700;font-family:"Barlow Condensed",sans-serif}
+.chip.job{border-left:5px solid var(--c,var(--line));font-weight:600}
+.chip.job.on{border-left-color:var(--c)}
+.chip small{font-size:11.5px;font-weight:600;opacity:.75}
+.chip.k-pto.on{background:var(--amber);border-color:var(--amber);color:#fff}
+.chip.k-sick.on{background:var(--red);border-color:var(--red);color:#fff}
+.chip.k-training.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.hrsrow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hrsrow input{width:76px;min-height:46px;font-size:18px;font-weight:700;text-align:center}
+.serow{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.serow label{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--mut)}
+.savebar{margin-top:14px}
+.savebar .btn{width:100%;min-height:52px;font-size:18px}
+.linkbtn{all:unset;cursor:pointer;color:var(--blue);font-size:14px;font-weight:600}
+
+/* day list on My time */
+.dayh{display:flex;align-items:baseline;gap:8px;margin:14px 0 4px;font:700 17px/1.1 "Barlow Condensed",sans-serif}
+.dayh .sp{flex:1}
+.dayh .t{font-size:17px}
+.dayh.today{color:var(--blue)}
+.ent{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 10px;border:1px solid var(--line);border-left:5px solid var(--c,var(--steel2));border-radius:9px;background:var(--card);margin-bottom:6px;width:100%;text-align:left;color:var(--ink)}
+.ent .h{font:700 22px/1 "Barlow Condensed",sans-serif;text-align:center}
+.ent .h small{display:block;font:500 11px/1.2 Barlow,sans-serif;color:var(--mut)}
+.ent .w{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ent .m{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.miss{display:flex;align-items:center;gap:8px;border:1px dashed var(--line);border-radius:9px;padding:9px 12px;color:var(--mut);font-size:14px;width:100%;background:none;text-align:left;margin-bottom:6px}
+.miss.red{border-color:color-mix(in srgb,var(--red) 50%,transparent);color:var(--red)}
+
+/* manager grid */
+table.ts{border-collapse:separate;border-spacing:0;width:100%;min-width:640px;font-size:14px}
+.ts th,.ts td{border-bottom:1px solid var(--line);padding:0;text-align:center;vertical-align:middle}
+.ts thead th{position:sticky;top:0;background:var(--steel);font:700 14px/1.1 "Barlow Condensed",sans-serif;padding:7px 4px}
+.ts thead th.today{background:var(--ink);color:var(--bg)}
+.ts th.p{position:sticky;left:0;z-index:1;background:var(--card);padding:6px 8px;font-weight:600;white-space:nowrap;text-align:left;min-width:120px;border-right:1px solid var(--line)}
+.ts thead th.p{background:var(--steel)}
+.ts td button{all:unset;box-sizing:border-box;display:block;width:100%;min-height:42px;padding:6px 3px;cursor:pointer;font:700 16px/1.1 "Barlow Condensed",sans-serif}
+.ts td button small{display:block;font:600 10.5px/1.1 Barlow,sans-serif;color:var(--mut)}
+.ts td.we{background:color-mix(in srgb,var(--steel) 45%,transparent)}
+.ts td.pto button{background:color-mix(in srgb,var(--amber) 16%,transparent)}
+.ts td.sick button{background:color-mix(in srgb,var(--red) 12%,transparent)}
+.ts td.gap button{color:var(--red)}
+.ts td.gap button::after{content:"missing";display:block;font:600 10.5px/1.1 Barlow,sans-serif}
+.ts td.tot{font:700 16px/1 "Barlow Condensed",sans-serif;background:var(--steel);padding:0 8px}
+.ts td.ot{font:700 15px/1 "Barlow Condensed",sans-serif;color:var(--red)}
+.ts tfoot td,.ts tfoot th{background:var(--steel);font:700 14px/1 "Barlow Condensed",sans-serif;padding:8px 4px}
+.ts tfoot th.p{background:var(--steel)}
+
+.filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:10px}
+.filters select{min-height:40px;padding:6px 8px;font-size:15px}
+.bars .br{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:4px 10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.bars .br .n{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .br .h{text-align:right;font:700 17px/1 "Barlow Condensed",sans-serif}
+.bars .br .b{grid-column:1/-1;height:7px;border-radius:4px;background:var(--steel);overflow:hidden}
+.bars .br .b i{display:block;height:100%;background:var(--c,var(--blue));border-radius:4px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:2px 0 12px}
+.kpis div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kpis b{display:block;font:700 24px/1 "Barlow Condensed",sans-serif}
+.kpis span{font-size:12.5px;color:var(--mut)}
+@media (max-width:420px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* PTO cards */
+.pp{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 12px;align-items:center}
+.pp .nm{font-weight:700;font-size:17px;display:flex;gap:7px;align-items:center}
+.pp .bal{all:unset;cursor:pointer;text-align:center;min-width:64px;border-radius:9px;padding:5px 6px;background:var(--steel)}
+.pp .bal b{display:block;font:700 22px/1 "Barlow Condensed",sans-serif}
+.pp .bal span{font-size:11.5px;color:var(--mut);font-weight:600}
+.pp .bal.neg b{color:var(--red)}
+.pp .act{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+
+.hist{width:100%;border-collapse:collapse;font-size:14px}
+.hist td,.hist th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:left}
+.hist td.n,.hist th.n{text-align:right;font-variant-numeric:tabular-nums}
+.hist .plus{color:var(--green);font-weight:700}
+.hist .minus{color:var(--red);font-weight:700}
+.lic{width:100%;border-collapse:collapse;font-size:14.5px}
+.lic td,.lic th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:left}
+.lic td.n,.lic th.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.lic tr.sum td{font-weight:700;border-top:2px solid var(--ink)}
+.ef .chips .chip{min-height:40px;font-size:15.5px;padding:6px 12px}
+.ef .chips .chip.big{min-height:46px}
+.pp .act{align-items:center}
+.pp .act .btn{flex:none}
+.mgrbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-left:5px solid var(--ink)}
+.mgrbar b{font:700 17px/1 "Barlow Condensed",sans-serif;margin-right:auto}

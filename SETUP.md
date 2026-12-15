@@ -84,6 +84,9 @@ The Jobs tab saves jobs, their status, uploaded prints and material checks in th
 3. Reload the app. If the Jobs tab shows a yellow note about a database step, this hasn't run yet.
 
 Prints are kept in the private **prints** bucket (Storage in Supabase), up to 50 MB per file. Only people on the staff list can open them. The free Supabase plan includes 1 GB of file storage.
+
+**Drawing markups (one more step).** Markups, comments and circuit reads in the drawing viewer are shared through their own table. In **SQL Editor > New query**, paste everything from `supabase/markups.sql` and click **Run** (safe to run again). Until then the viewer still opens, pans, zooms and searches, but markups can't be saved.
+
 ## 8. Keeping the free database awake (automatic)
 
 Supabase pauses a free project after about a week with no activity. The app has a small daily job (`api/keepalive.js`, scheduled in `vercel.json`) that Vercel runs every day around 8 AM Mountain time. It makes one tiny database request, so the project never sits idle. Nothing to set up: Vercel picks it up on deploy. You can see it under the project's **Settings > Cron Jobs** in Vercel, and run it by hand there.
@@ -107,3 +110,11 @@ GitHub's free plan for private repos includes 2,000 Action minutes a month; a ba
 - The Claude key stays on Vercel. Phones only ever talk to `/api/claude`, which checks that the person is signed in and on the staff list.
 - To remove someone, delete their row from the `staff` table in Supabase.
 - Every push to the `main` branch on GitHub redeploys the app automatically.
+
+## Time keeping (business suite preview)
+
+Run `supabase/time.sql` once in Supabase (SQL Editor > New query > paste > Run). It creates `time_entries`, `pto_grants` and `time_managers`, and makes anyone on the staff list named Dave the first manager. Add other managers in the app under Team > ⚙.
+
+## Job performance dashboard (business suite preview)
+
+After `time.sql`, run `supabase/jobcost.sql` once the same way. It creates `job_costs` (contract, budgets, rentals and other direct costs, labor $/hour by level; Time keeping managers only) and `job_hours()`, which lets crew see weekly hours per job without seeing anyone's time entries or any dollars. The dashboard is Jobs and crew > Jobs > Dashboard.

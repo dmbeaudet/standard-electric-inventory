@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Standard Electric</title>
+<link rel="icon" type="image/png" sizes="64x64" href="favicon-64.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#16181b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{min-height:100dvh;background:#f3f1ec;color:#16181b;font:16px/1.45 Barlow,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+.top{position:sticky;top:0;background:#16181b;color:#fff;display:flex;align-items:center;gap:10px;
+  padding:calc(env(safe-area-inset-top,0px) + 10px) 14px 10px}
+.back{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;font:700 17px/1 "Barlow Condensed",sans-serif;letter-spacing:.02em;padding:8px 10px 8px 4px}
+.top .logo{margin-left:auto;width:110px;height:34px;background:#fff;-webkit-mask:url(logo.png) center/contain no-repeat;mask:url(logo.png) center/contain no-repeat}
+main{max-width:560px;margin:0 auto;padding:26px 18px 40px}
+.tape{display:inline-block;padding:8px 16px 7px;background:#e9dcb4;font:400 30px/1 "Permanent Marker",cursive;transform:rotate(-1.5deg);
+  box-shadow:0 1px 2px rgba(0,0,0,.25);clip-path:polygon(0 4%,4% 0,9% 3%,15% 0,100% 2%,98% 50%,100% 97%,92% 100%,85% 97%,0 100%,2% 52%)}
+.status{margin:22px 0 8px;font:700 13px/1 "Barlow Condensed",sans-serif;letter-spacing:.12em;color:#b6342a}
+h2{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:0 0 14px}
+ul{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+li{background:#fff;border:1px solid #d8dbde;border-radius:8px;padding:12px 14px}
+.note{color:#5c6167;font-size:14px;margin-top:22px}
+.fade{position:fixed;inset:0;background:#0b0907;pointer-events:none;z-index:60;transition:opacity .45s ease}
+</style>
+</head>
+<body>
+<div class="fade" id="fade"></div>
+<header class="top">
+  <button class="back" id="back" aria-label="Back to the panel"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Panel</button>
+  <span class="logo" role="img" aria-label="Standard Electric Company"></span>
+</header>
+<main>
+  <span class="tape" id="title"></span>
+  <div class="status">CIRCUIT NOT WIRED YET</div>
+  <h2>What this will do</h2>
+  <ul id="plan"></ul>
+  <p class="note">This is a placeholder in the business suite preview. Tell Claude what you want here and it will be built next.</p>
+</main>
+<script>
+const S={
+  jobs:['Active jobs',['Every open job with its status, crew and address','Materials pulled from stock and still needed, from the job check','Job prints, photos and notes in one place','Close out a job and see what it used versus the quote']],
+  time:['Time keeping',['Clock in and out from your phone, by job','Weekly timesheets for each person','Hours per job to compare against the quote','Export for payroll']],
+  schedule:['Scheduling',['Who is on which job each day','Truck and tool assignments','Week view on the phone, drag to move a crew','Reminders for inspections and start dates']],
+  customers:['Customers',['Contacts, job site addresses and notes','Every job and quote for each customer','Tap to call, text or get directions']],
+  ordering:['Ordering',['Turns the reorder list into purchase orders for CED and other suppliers','Track what was ordered and what arrived','Received items go straight into stock']],
+  fleet:['Fleet maintenance',['Every truck and van with mileage, plates and registration dates','Oil changes and service reminders by miles or months','Log repairs, tires and costs per vehicle','Who is driving which truck']],
+  quoting:['Quoting',['Build a quote from a blueprint takeoff or material list','Prices from inventory and supplier costs, plus labor','Branded PDF to send the customer','Accepted quotes become active jobs']],
+};
+const k=new URLSearchParams(location.search).get('s'),d=S[k]||['Coming soon',[]];
+document.title=d[0]+' · Standard Electric';
+document.getElementById('title').textContent=d[0];
+document.getElementById('plan').innerHTML=d[1].map(x=>'<li>'+x+'</li>').join('');
+const fade=document.getElementById('fade');
+requestAnimationFrame(()=>requestAnimationFrame(()=>fade.style.opacity=0));
+document.getElementById('back').onclick=()=>{fade.style.opacity=1;setTimeout(()=>location.href='./',350)};
+addEventListener('pageshow',e=>{if(e.persisted)fade.style.opacity=0});
+</script>
+</body>
+</html>
